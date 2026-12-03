@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puzzle 140 Kangaroo Pool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/theme.css">
+<style>
+.wrap{max-width:1240px; margin:0 auto; padding:20px 16px 64px}
+
+/* hero: who we are on the left, the live DP grid on the right */
+.hero{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:28px; align-items:stretch;
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); padding:26px}
+.hero-l{display:flex; flex-direction:column; gap:16px; min-width:0}
+.status{display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted)}
+.dot{width:8px; height:8px; border-radius:50%; background:var(--warn); box-shadow:0 0 0 4px rgba(242,184,75,.14)}
+.dot.live{background:var(--good); box-shadow:0 0 0 4px rgba(63,207,142,.15); animation:beat 1.6s ease-in-out infinite}
+@keyframes beat{50%{box-shadow:0 0 0 7px rgba(63,207,142,0)}}
+h1{font-size:clamp(36px,5.4vw,58px); font-weight:700; letter-spacing:-.025em; line-height:1}
+.lede{margin:0; color:var(--muted); font-size:15.5px; max-width:46ch}
+.lede strong{color:var(--ink); font-weight:600}
+.chips{display:flex; flex-wrap:wrap; gap:6px}
+.chip{font-size:12.5px; padding:5px 10px; border-radius:999px; background:var(--surface2);
+  border:1px solid var(--line); color:var(--muted); white-space:nowrap}
+.chip strong{color:var(--ink); font-weight:600; font-family:var(--mono); font-size:12px}
+.ctas{display:flex; flex-wrap:wrap; gap:10px}
+.banner{margin-top:auto; font-size:13px; color:var(--muted); padding:10px 12px; border-radius:var(--r-sm);
+  background:var(--surface2); border-left:2px solid var(--warn)}
+.banner strong{color:var(--ink)}
+.banner code{font-family:var(--mono); color:var(--ink)}
+
+.map{display:flex; flex-direction:column; gap:10px; min-width:0}
+.mapbox{position:relative; aspect-ratio:2/1; border-radius:var(--r); overflow:hidden;
+  background:#0b1119; border:1px solid var(--line)}
+.mapbox canvas{position:absolute; inset:0; width:100%; height:100%}
+.mapcap{display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12.5px; color:var(--muted); align-items:center}
+.mapcap .grow{margin-left:auto}
+
+/* headline numbers */
+.stats{display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); margin-top:16px;
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--r); overflow:hidden}
+.stat{padding:16px 18px; border-left:1px solid var(--line); min-width:0}
+.stat:first-child{border-left:0}
+.stat .k{font-size:12.5px; color:var(--muted); display:flex; align-items:center; gap:7px}
+.stat .k i{width:7px; height:7px; border-radius:2px; flex:0 0 auto}
+.stat .v{font-family:var(--display); font-size:28px; font-weight:600; letter-spacing:-.01em; margin:6px 0 2px;
+  font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.stat .v small{font-size:15px; color:var(--muted); font-weight:500; margin-left:2px}
+.stat .s{font-size:12px; color:var(--faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+@media (max-width:1000px){
+  .stats{grid-template-columns:1fr 1fr}
+  .stat{border-left:0; border-top:1px solid var(--line)}
+  .stat:nth-child(2n+1){border-left:1px solid var(--line)}
+  .stat:first-child{grid-column:1/-1; border-top:0; border-left:0}
+}
+
+/* the grid: every row's two cards share a height, charts stretch to fill */
+.bento{display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:16px; margin-top:16px}
+.c4{grid-column:span 4} .c5{grid-column:span 5} .c6{grid-column:span 6}
+.c7{grid-column:span 7} .c8{grid-column:span 8} .c12{grid-column:1/-1}
+@media (max-width:980px){ .bento > *{grid-column:1/-1} .hero{grid-template-columns:1fr} }
+@media (max-width:560px){ .hero{padding:18px} .card{padding:16px} .tablewrap{margin:0 -16px -16px; padding:0 16px 8px} }
+.card{display:flex; flex-direction:column; min-width:0; background:var(--surface);
+  border:1px solid var(--line); border-radius:var(--r); padding:20px}
+.ch{display:flex; justify-content:space-between; align-items:baseline; gap:12px}
+.ch h3{font-size:17px; font-weight:600; letter-spacing:-.005em}
+.ch .meta{font-size:12.5px; color:var(--muted); white-space:nowrap}
+.desc{margin:6px 0 16px; font-size:13.5px; color:var(--muted); max-width:68ch}
+.plot{position:relative; flex:1 1 auto; min-height:230px}
+.plot canvas{position:absolute; inset:0; width:100%; height:100%}
+.legend{display:flex; gap:6px 16px; flex-wrap:wrap; font-size:12.5px; color:var(--muted); margin-top:12px}
+.legend i{display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:6px}
+.legend b{color:var(--ink); font-weight:500}
+.note{font-size:13px; color:var(--muted); border-top:1px solid var(--line); padding-top:14px; margin-top:auto}
+.note strong{color:var(--ink); font-weight:600}
+.note code{font-family:var(--mono); font-size:12px; background:var(--surface2); padding:1px 5px; border-radius:4px; color:var(--ink)}
+.card > .note{margin-top:auto}
+.gap{flex:0 0 16px}
+
+/* progress */
+.barrow{margin-bottom:18px}
+.barhead{display:flex; justify-content:space-between; align-items:baseline; gap:12px; font-size:13.5px}
+.barhead b{font-family:var(--display); font-size:22px; font-weight:600; font-variant-numeric:tabular-nums}
+.bar{height:8px; background:var(--surface2); border-radius:99px; overflow:hidden; margin:8px 0 6px}
+.bar span{display:block; height:100%; border-radius:99px; min-width:4px}
+.cap{font-size:12.5px; color:var(--faint)}
+
+/* model */
+.sliderow{display:flex; gap:16px; align-items:center; padding:12px 14px; margin-bottom:14px;
+  background:var(--surface2); border-radius:var(--r-sm)}
+.sliderow label{font-size:13px; color:var(--muted)}
+.readout{font-family:var(--display); font-size:24px; font-weight:600; min-width:6ch; text-align:right; font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none; appearance:none; flex:1 1 auto; min-width:0; height:22px; background:transparent; margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:4px; border-radius:4px;
+  background:linear-gradient(to right,var(--accent) var(--fill,50%),var(--line2) var(--fill,50%))}
+input[type=range]::-moz-range-track{height:4px; border-radius:4px; background:var(--line2)}
+input[type=range]::-moz-range-progress{height:4px; border-radius:4px; background:var(--accent)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:18px; height:18px; margin-top:-7px; border-radius:50%;
+  background:var(--ink); border:4px solid var(--accent); cursor:grab}
+input[type=range]::-moz-range-thumb{width:12px; height:12px; border-radius:50%; background:var(--ink); border:4px solid var(--accent); cursor:grab}
+.out{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; background:var(--line);
+  border:1px solid var(--line); border-radius:var(--r-sm); overflow:hidden; margin-bottom:16px;
+  flex:1 1 auto; grid-auto-rows:1fr}
+.out > div{background:var(--surface); padding:12px 14px; min-width:0; display:flex; flex-direction:column; justify-content:center}
+.out .k{font-size:12px; color:var(--muted)}
+.out .v{font-family:var(--display); font-size:22px; font-weight:600; margin-top:3px; font-variant-numeric:tabular-nums; white-space:nowrap}
+.out .v small{font-size:13px; color:var(--muted); font-weight:500; margin-left:2px}
+@media (max-width:520px){ .out{grid-template-columns:1fr 1fr} }
+
+/* payout */
+.seg{display:inline-flex; align-self:flex-start; padding:3px; gap:3px; background:var(--surface2); border-radius:var(--r-sm); margin-bottom:16px}
+.seg button{font-family:var(--body); font-size:13px; font-weight:500; padding:6px 12px; border:0; border-radius:4px; cursor:pointer;
+  background:transparent; color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--raised); color:var(--ink); box-shadow:inset 0 0 0 1px var(--line2)}
+.splitbar{display:flex; gap:3px; height:34px}
+.splitbar div{display:flex; align-items:center; padding:0 9px; border-radius:4px; font-family:var(--mono); font-size:12px;
+  font-weight:600; color:var(--on-accent); min-width:0; overflow:hidden; white-space:nowrap}
+.splitlegend{display:grid; gap:10px; margin:16px 0}
+.splitlegend > div{display:grid; grid-template-columns:auto 1fr auto; gap:10px; align-items:baseline; font-size:13.5px}
+.splitlegend i{width:8px; height:8px; border-radius:2px; transform:translateY(-1px)}
+.splitlegend b{font-family:var(--mono); font-weight:500; text-align:right; white-space:nowrap}
+.splitlegend b span{display:block; font-size:12px; color:var(--faint); font-weight:400}
+
+/* bank */
+.kv{display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border:1px solid var(--line);
+  border-radius:var(--r-sm); overflow:hidden; margin-bottom:16px; flex:1 1 auto; grid-auto-rows:1fr}
+.kv > div{background:var(--surface); padding:12px 14px; min-width:0; display:flex; flex-direction:column; justify-content:center}
+.kv .k{font-size:12px; color:var(--muted)}
+.kv .v{font-family:var(--display); font-size:21px; font-weight:600; margin-top:3px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+
+/* table */
+.tablewrap{overflow-x:auto; margin:0 -20px -20px; padding:0 20px 8px}
+table{width:100%; border-collapse:collapse; font-size:14px; min-width:720px}
+th{text-align:left; font-size:12px; color:var(--muted); font-weight:500; padding:0 12px 10px 0; border-bottom:1px solid var(--line)}
+td{padding:11px 12px 11px 0; border-bottom:1px solid var(--line)}
+tbody tr:hover td{background:rgba(255,255,255,.015)}
+tr:last-child td{border-bottom:0}
+td.r,th.r{text-align:right}
+th:last-child,td:last-child{padding-right:0}
+td.n{font-family:var(--mono); font-variant-numeric:tabular-nums; font-size:13px}
+td.rank{font-family:var(--mono); color:var(--faint); width:2.5em}
+.share{display:inline-flex; align-items:center; gap:10px; justify-content:flex-end}
+.share i{display:block; width:64px; height:4px; background:var(--surface2); border-radius:4px; overflow:hidden}
+.share i b{display:block; height:100%; background:var(--accent)}
+.pill{font-size:11.5px; font-weight:500; padding:3px 9px; border-radius:99px; display:inline-flex; align-items:center; gap:6px}
+.pill::before{content:""; width:6px; height:6px; border-radius:50%; background:currentColor}
+.pill.on{color:var(--good); background:rgba(63,207,142,.1)}
+.pill.off{color:var(--muted); background:var(--surface2)}
+
+footer{font-size:12.5px; color:var(--faint); margin-top:24px; max-width:76ch}
+</style>
+</head>
+<body>
+
+<header class="topbar"><div class="topbar-in">
+  <a class="brand" href="/" aria-label="Kangaroo Pool home">
+    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke-width="2" stroke-linecap="round">
+      <path d="M2 22c1.5-7 5.5-7 7 0c1-6 2.5-10 4-12.5" stroke="#f7931a"/>
+      <path d="M24 22c-1.5-7-5.5-7-7 0c-1-6-2.5-10-4-12.5" stroke="#22c7dd"/>
+      <circle cx="13" cy="8" r="2.6" fill="#e8eef6" stroke="none"/>
+    </svg>
+    <span>Kangaroo Pool</span>
+  </a>
+  <nav class="topnav">
+    <a href="/" class="on">Pool</a>
+    <a href="/run.html">Run in browser</a>
+    <a href="/download.html">Download client</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+
+<section class="hero">
+  <div class="hero-l">
+    <div class="status"><span class="dot" id="live-dot"></span><span id="live-word">Modelled scenario</span></div>
+    <h1>Puzzle #140</h1>
+    <p class="lede"><strong>14 BTC</strong> behind a public key that has been exposed since 2019.
+      One shared Pollard kangaroo search, open to GPU rigs and to any phone or laptop with a browser.</p>
+    <div class="chips">
+      <span class="chip">prize <strong>14 BTC</strong></span>
+      <span class="chip">range <strong>2<sup>139</sup>–2<sup>140</sup></strong></span>
+      <span class="chip">pubkey out <strong>2019-06-01</strong></span>
+      <span class="chip">method <strong>kangaroo SOTA v2</strong></span>
+    </div>
+    <div class="ctas">
+      <a class="btn" href="/run.html">Run in your browser</a>
+      <a class="btn ghost" href="/download.html">Download GPU client</a>
+    </div>
+    <div class="banner">
+      <strong>Prototype.</strong> Pool figures are a modelled scenario: 418 GPU-equivalents, eight months in.
+      Every formula on the page is live and recomputes from the controls.
+    </div>
+  </div>
+  <figure class="map" style="margin:0">
+    <div class="mapbox"><canvas id="c-map" role="img" aria-label="Animated grid showing distinguished points arriving from tame and wild kangaroo herds"></canvas></div>
+    <figcaption class="mapcap">
+      <span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--tame);margin-right:6px"></i>tame herd</span>
+      <span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--wild);margin-right:6px"></i>wild herd</span>
+      <span class="grow"><b class="num" id="m-rate" style="color:var(--ink);font-weight:500">44</b> DP/s accepted</span>
+    </figcaption>
+    <p class="cap" style="margin:0">Distinguished points as they land. Each cell is 1/2048 of the x-coordinate space; a tame and a wild point on the same x is the solve.</p>
+  </figure>
+</section>
+
+<section class="stats" aria-label="Pool totals">
+  <div class="stat">
+    <div class="k"><i style="background:var(--accent)"></i>Pool rate</div>
+    <div class="v" id="h-rate">6.06 <small>TH/s</small></div>
+    <div class="s" id="h-sub">418 GPUs, 342 workers</div>
+  </div>
+  <div class="stat">
+    <div class="k"><i style="background:var(--accent)"></i>Expected effort banked</div>
+    <div class="v" id="t-banked">12.18%</div>
+    <div class="s" id="t-banked-sub">1.26 × 10<sup>20</sup> of 1.03 × 10<sup>21</sup> jumps</div>
+  </div>
+  <div class="stat">
+    <div class="k"><i style="background:var(--good)"></i>Probability solved</div>
+    <div class="v" id="t-prob">1.16%</div>
+    <div class="s">1 − exp(−π/4 · (T/M)²)</div>
+  </div>
+  <div class="stat">
+    <div class="k"><i style="background:var(--wild)"></i>Pooling advantage</div>
+    <div class="v" id="t-adv">20.4×</div>
+    <div class="s" id="t-adv-sub">vs these 418 GPUs searching alone</div>
+  </div>
+  <div class="stat">
+    <div class="k"><i style="background:var(--tame)"></i>Distinguished points</div>
+    <div class="v" id="t-dps">914.5M</div>
+    <div class="s">24.7 GB stored, 37.6 GB/yr at this rate</div>
+  </div>
+</section>
+
+<div class="bento">
+
+  <section class="card c5">
+    <div class="ch"><h3>Progress</h3></div>
+    <p class="desc">Two honest measures. Neither is a share of keyspace.</p>
+    <div class="barrow">
+      <div class="barhead"><span>Expected effort banked</span><b id="b1-val">12.18%</b></div>
+      <div class="bar"><span id="b1" style="width:12.18%; background:var(--accent)"></span></div>
+      <div class="cap" id="b1-cap">Jumps recorded against the 1.03 × 10<sup>21</sup> a solve averages.</div>
+    </div>
+    <div class="barrow">
+      <div class="barhead"><span>Probability already solved</span><b id="b2-val">1.16%</b></div>
+      <div class="bar"><span id="b2" style="width:1.16%; background:var(--good)"></span></div>
+      <div class="cap">Rises with the <em>square</em> of work done, so it accelerates.</div>
+    </div>
+    <div class="note">
+      <strong>Why there is no "keyspace scanned" bar.</strong>
+      Kangaroo never tests a candidate key, so it can never rule one out. There is no eliminated
+      territory to shade in and nothing for another worker to skip. Progress is a collision
+      probability over recorded waypoints, <code>P = 1 − exp(−π/4 · (T/M)²)</code>. A brute-force pool
+      on #71 can show a territory bar; this one cannot, and drawing one would be a lie.
+    </div>
+  </section>
+
+  <section class="card c7">
+    <div class="ch"><h3>When it lands</h3><span class="meta" id="dist-meta">years at 418 GPUs</span></div>
+    <p class="desc">Solve time is Rayleigh-distributed, not a countdown. The measured K = 1.243 sits almost exactly on √(π/2) = 1.2533, the signature of this distribution.</p>
+    <div class="plot"><canvas id="c-dist" role="img" aria-label="Probability of solving over time with 10th, 50th and 90th percentile markers"></canvas></div>
+    <div class="legend">
+      <span><i style="background:var(--accent)"></i>cumulative probability</span>
+      <span><i style="background:var(--good)"></i>now</span>
+      <span><i style="background:var(--muted)"></i>P10 / P50 / P90</span>
+    </div>
+  </section>
+
+  <section class="card c7">
+    <div class="ch"><h3>Model</h3><span class="meta">RTX 4090 at 14.5 GH/s</span></div>
+    <p class="desc">Drag the pool size. Everything recomputes from published rates: RCKangaroo at 14.5 GH/s per RTX 4090, K = 1.236 with DP overhead at effective DP 37.</p>
+    <div class="sliderow">
+      <label for="gpus">GPUs</label>
+      <input type="range" id="gpus" min="0" max="1000" value="491" aria-describedby="gpu-readout">
+      <div class="readout" id="gpu-readout">418</div>
+    </div>
+    <div class="out">
+      <div><div class="k">Expected solve</div><div class="v" id="o-mean">5.4 <small>yr</small></div></div>
+      <div><div class="k">10% chance by</div><div class="v" id="o-p10">2.0 <small>yr</small></div></div>
+      <div><div class="k">90% chance by</div><div class="v" id="o-p90">9.2 <small>yr</small></div></div>
+      <div><div class="k">Pooling gain</div><div class="v" id="o-adv">20.4<small>×</small></div></div>
+      <div><div class="k">DP store at solve</div><div class="v" id="o-store">203 <small>GB</small></div></div>
+      <div><div class="k">Per GPU-year</div><div class="v" id="o-ev">$298</div></div>
+    </div>
+    <div class="note">
+      Return per GPU-year does not move with pool size: a bigger pool buys speed, not yield.
+      Break-even against a 450 W card is <strong>7.6¢/kWh</strong>, or BTC at <strong>$88.6k</strong> on 12¢ power.
+    </div>
+  </section>
+
+  <section class="card c5">
+    <div class="ch"><h3>Payout model</h3><span class="meta">14 BTC</span></div>
+    <p class="desc">There is no single finder: a solve is a coincidence between two recorded points, possibly submitted years apart by two different people. So "solver" has to be defined.</p>
+    <div class="seg" role="group" aria-label="Payout model">
+      <button id="sw-a" aria-pressed="true">8 / 4 / 2</button>
+      <button id="sw-b" aria-pressed="false">Share-weighted</button>
+    </div>
+    <div class="splitbar" id="splitbar"></div>
+    <div class="splitlegend" id="splitlegend"></div>
+    <div class="note" id="splitnote"></div>
+  </section>
+
+  <section class="card c7">
+    <div class="ch"><h3>Pool rate</h3><span class="meta">last 30 days</span></div>
+    <p class="desc">Total jumps per second across all workers. Churn is invisible here by design: only the integral matters.</p>
+    <div class="plot"><canvas id="c-rate" role="img" aria-label="Pool jump rate over the last 30 days, rising from 3.1 to 6.1 terahashes per second"></canvas></div>
+    <div class="legend">
+      <span><i style="background:var(--accent)"></i>TH/s</span>
+      <span>peak <b class="num">6.42 TH/s</b></span>
+      <span>30-day mean <b class="num">4.71 TH/s</b></span>
+    </div>
+  </section>
+
+  <section class="card c5">
+    <div class="ch"><h3>Work bank</h3><span class="meta" id="bank-meta">nothing is thrown away</span></div>
+    <p class="desc">When a tab closes or a client stops, its unfinished walks park here and the next worker picks them up where they left off.</p>
+    <div class="kv">
+      <div><div class="k">Walks waiting</div><div class="v" id="k-free">182,400</div></div>
+      <div><div class="k">Walks on loan</div><div class="v" id="k-held">1.27M</div></div>
+      <div><div class="k">Herds out</div><div class="v" id="k-herds">342</div></div>
+      <div><div class="k">Avg jumps, waiting walk</div><div class="v" id="k-avg">4.10 G</div></div>
+    </div>
+    <div class="barrow" style="margin:0">
+      <div class="barhead"><span>Bank storage</span><b id="k-bytes" style="font-size:16px">41 MB</b></div>
+      <div class="bar"><span id="k-bar" style="width:1%; background:var(--wild)"></span></div>
+      <div class="cap" id="k-cap">of a 4.0 GB cap; least-walked waiting walks are dropped first</div>
+    </div>
+  </section>
+
+  <section class="card c12">
+    <div class="ch"><h3>Contributors</h3><span class="meta" id="lb-meta">top 8</span></div>
+    <p class="desc">Shares are accepted distinguished points. A sample is spot-verified by recomputing d·G or T + d·G and comparing the x-coordinate, which catches fabricated submissions immediately.</p>
+    <div class="tablewrap">
+    <table>
+      <thead><tr>
+        <th>#</th><th>Worker</th><th>Hardware</th><th class="r">Rate</th><th class="r">Work (jumps)</th>
+        <th class="r">Pool share</th><th class="r">If solved now</th><th class="r">Status</th>
+      </tr></thead>
+      <tbody id="lb"></tbody>
+    </table>
+    </div>
+  </section>
+
+</div>
+
+<footer>
+  Puzzle #140 is one of 160 addresses funded in 2015 as a public challenge; its public key was
+  exposed on 2019-06-01 when the creator spent 1000 satoshis from it. #135 was solved on
+  2026-07-28. Nothing on this page involves a wallet that was not published as a puzzle.
+</footer>
+</main>
+
+<script>
+// ---- model constants, all from published figures ----
+const GH = 14.5e9;                 // RCKangaroo turbo kernel, RTX 4090
+const K  = 1.236;                  // measured K including DP overhead at DP 37
+const M  = K * Math.pow(2, 69.5);  // expected jumps to solve #140
+const YR = 3.1557e7;
+const DP_EFF = Math.pow(2, 37);
+const BTC = 55865;
+const PARTICIPANT = 0.86;          // share left after the 14% operator cut
+const ELAPSED_YR = 0.657;          // scenario: eight months in
+const BASE_GPUS = 418;
+
+const Q10 = 0.3663, Q50 = 0.93944, Q90 = 1.71208;   // Rayleigh quantiles
+const pSolved = r => 1 - Math.exp(-Math.PI / 4 * r * r);
+
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => v.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
+// 1.23 P: work is counted in jumps, which runs to 10^21 for #140
+const si = (v) => { const u = ['', 'K', 'M', 'G', 'T', 'P', 'E', 'Z', 'Y']; let i = 0;
+  while (Math.abs(v) >= 1000 && i < u.length - 1) { v /= 1000; i++; } return (i ? v.toFixed(2) : String(Math.round(v))) + (u[i] ? ' ' + u[i] : ''); };
+const bytes = (b) => b >= 1e9 ? fmt(b / 1e9, 1) + ' GB' : b >= 1e6 ? fmt(b / 1e6, 0) + ' MB' : b >= 1e3 ? fmt(b / 1e3, 0) + ' KB' : b + ' B';
+const FONT = '11px "IBM Plex Mono", ui-monospace, monospace';
+
+// ---- live model panel ----
+const slider = $('gpus');
+// log scale: 10 -> 20000 GPUs
+const gpusAt = p => Math.round(10 * Math.pow(2000, p / 1000));
+
+function updateModel() {
+  const n = gpusAt(+slider.value);
+  const gpuYears = M / (GH * YR);
+  const mean = gpuYears / n;
+  slider.style.setProperty('--fill', (slider.value / 10) + '%');
+  $('gpu-readout').textContent = n.toLocaleString('en-US');
+  const yr = v => v >= 1 ? fmt(v, v < 10 ? 1 : 0) + ' <small>yr</small>'
+                         : fmt(v * 12, 1) + ' <small>mo</small>';
+  $('o-mean').innerHTML = yr(mean);
+  $('o-p10').innerHTML  = yr(mean * Q10);
+  $('o-p90').innerHTML  = yr(mean * Q90);
+  $('o-adv').innerHTML  = fmt(Math.sqrt(n), 1) + '<small>×</small>';
+  $('o-store').innerHTML = fmt(gpuYears * 89.9e6 / 1e9, 0) + ' <small>GB</small>';
+  $('o-ev').textContent = '$' + Math.round(14 * PARTICIPANT / gpuYears * BTC).toLocaleString('en-US');
+  $('dist-meta').textContent = 'years at ' + n.toLocaleString('en-US') + ' GPUs';
+  drawDist(n);
+}
+slider.addEventListener('input', updateModel);
+
+// ---- scenario figures for the tiles, replaced by live() when the coordinator answers ----
+(function tiles() {
+  const T = BASE_GPUS * GH * ELAPSED_YR * YR;
+  const r = T / M;
+  const dps = T / DP_EFF;
+  $('t-banked').textContent = fmt(r * 100, 2) + '%';
+  $('t-prob').textContent = fmt(pSolved(r) * 100, 2) + '%';
+  $('t-adv').textContent = fmt(Math.sqrt(BASE_GPUS), 1) + '×';
+  $('t-dps').textContent = fmt(dps / 1e6, 1) + 'M';
+  $('b1').style.width = (r * 100) + '%';
+  $('b1-val').textContent = fmt(r * 100, 2) + '%';
+  $('b2').style.width = Math.max(pSolved(r) * 100, 0.4) + '%';
+  $('b2-val').textContent = fmt(pSolved(r) * 100, 2) + '%';
+  $('m-rate').textContent = Math.round(BASE_GPUS * GH / DP_EFF);
+})();
+
+// ---- canvas helper: size the backing store to whatever box CSS gave the canvas ----
+function setup(cv) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = cv.clientWidth || 600, h = cv.clientHeight || 260;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  return {g, w, h};
+}
+const niceStep = (span, n) => { const raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  return [1, 2, 2.5, 5, 10].find(m => m * mag >= raw) * mag; };
+
+// ---- distribution chart ----
+function drawDist(n) {
+  const {g, w, h} = setup($('c-dist'));
+  const L = 40, R = 10, Tp = 22, B = 22;
+  const mean = M / (GH * YR) / n;
+  const xmax = mean * 2.6;
+  const months = xmax < 2;
+  const X = v => L + (v / xmax) * (w - L - R);
+  const Y = p => Tp + (1 - p) * (h - Tp - B);
+  const accent = css('--accent'), line = css('--line'), muted = css('--muted');
+
+  g.font = FONT; g.lineWidth = 1;
+  for (let p = 0; p <= 1.001; p += 0.25) {
+    g.strokeStyle = line; g.beginPath(); g.moveTo(L, Y(p)); g.lineTo(w - R, Y(p)); g.stroke();
+    g.fillStyle = muted; g.textAlign = 'right'; g.textBaseline = 'middle';
+    g.fillText(Math.round(p * 100) + '%', L - 8, Y(p));
+  }
+  // x ticks in years (or months for big pools)
+  const unit = months ? 12 : 1, step = niceStep(xmax * unit, 6);
+  g.textAlign = 'center'; g.textBaseline = 'top'; g.fillStyle = css('--faint');
+  for (let v = 0; v <= xmax * unit + 1e-9; v += step) {
+    g.fillText(+v.toFixed(2) + (months ? 'mo' : 'y'), X(v / unit), h - B + 7);
+  }
+
+  const grd = g.createLinearGradient(0, Tp, 0, h - B);
+  grd.addColorStop(0, accent + '40'); grd.addColorStop(1, accent + '00');
+  const curve = () => { for (let i = 0; i <= 260; i++) { const t = xmax * i / 260;
+    i ? g.lineTo(X(t), Y(pSolved(t / mean))) : g.moveTo(X(t), Y(pSolved(t / mean))); } };
+  g.beginPath(); curve(); g.lineTo(X(xmax), Y(0)); g.lineTo(X(0), Y(0)); g.closePath();
+  g.fillStyle = grd; g.fill();
+  g.beginPath(); curve(); g.strokeStyle = accent; g.lineWidth = 2; g.stroke();
+
+  // percentile markers: dashed drop line, label above the point
+  [[Q10, 'P10', .1], [Q50, 'P50', .5], [Q90, 'P90', .9]].forEach(([q, lb, p]) => {
+    const t = mean * q;
+    g.setLineDash([3, 3]); g.lineWidth = 1; g.strokeStyle = muted;
+    g.beginPath(); g.moveTo(X(t), Y(p)); g.lineTo(X(t), h - B); g.stroke(); g.setLineDash([]);
+    g.fillStyle = css('--ink'); g.beginPath(); g.arc(X(t), Y(p), 3, 0, 7); g.fill();
+    const yl = t >= 1 ? fmt(t, 1) + 'y' : fmt(t * 12, 1) + 'mo';
+    g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillStyle = muted;
+    g.fillText(lb + ' ' + yl, X(t) - 8, Y(p) - 2);
+  });
+
+  // "now" marker, only meaningful for the scenario pool
+  if (Math.abs(n - BASE_GPUS) / BASE_GPUS < 0.12) {
+    const px = X(ELAPSED_YR), py = Y(pSolved(ELAPSED_YR / mean));
+    g.strokeStyle = css('--good'); g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(px, Tp - 8); g.lineTo(px, h - B); g.stroke();
+    g.fillStyle = css('--good');
+    g.beginPath(); g.arc(px, py, 4, 0, 7); g.fill();
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillText('now', px + 6, Tp - 6);
+  }
+}
+
+// ---- pool rate chart ----
+function drawRate() {
+  const {g, w, h} = setup($('c-rate'));
+  const L = 40, R = 10, Tp = 22, B = 22;
+  // deterministic pseudo-history: steady growth with weekday dips
+  const d = [];
+  let v = 3.1;
+  for (let i = 0; i < 30; i++) {
+    v += 0.10 + 0.055 * Math.sin(i * 1.17) + 0.02 * Math.sin(i * 0.41);
+    d.push(Math.max(2.4, v + 0.26 * Math.sin(i * 2.3)));
+  }
+  const hi = 7;
+  const X = i => L + i / (d.length - 1) * (w - L - R);
+  const Y = y => Tp + (1 - y / hi) * (h - Tp - B);
+  const accent = css('--accent');
+
+  g.font = FONT; g.lineWidth = 1;
+  for (let y = 0; y <= hi; y += 1.75) {
+    g.strokeStyle = css('--line'); g.beginPath(); g.moveTo(L, Y(y)); g.lineTo(w - R, Y(y)); g.stroke();
+    g.fillStyle = css('--muted'); g.textAlign = 'right'; g.textBaseline = 'middle';
+    g.fillText(fmt(y, 1), L - 8, Y(y));
+  }
+  g.fillStyle = css('--faint'); g.textBaseline = 'top';
+  [[0, '30d ago'], [14.5, '15d'], [29, 'today']].forEach(([i, t], k) => {
+    g.textAlign = k === 0 ? 'left' : k === 2 ? 'right' : 'center'; g.fillText(t, X(i), h - B + 7); });
+
+  const grd = g.createLinearGradient(0, Tp, 0, h - B);
+  grd.addColorStop(0, accent + '40'); grd.addColorStop(1, accent + '00');
+  g.beginPath(); g.moveTo(X(0), Y(0));
+  d.forEach((y, i) => g.lineTo(X(i), Y(y)));
+  g.lineTo(X(d.length - 1), Y(0)); g.closePath();
+  g.fillStyle = grd; g.fill();
+
+  g.beginPath();
+  d.forEach((y, i) => i ? g.lineTo(X(i), Y(y)) : g.moveTo(X(i), Y(y)));
+  g.strokeStyle = accent; g.lineWidth = 2; g.stroke();
+
+  const lx = X(d.length - 1), ly = Y(d[d.length - 1]);
+  g.fillStyle = accent + '33'; g.beginPath(); g.arc(lx, ly, 8, 0, 7); g.fill();
+  g.fillStyle = accent; g.beginPath(); g.arc(lx, ly, 4, 0, 7); g.fill();
+  g.fillStyle = css('--ink'); g.textAlign = 'right'; g.textBaseline = 'bottom';
+  g.fillText(fmt(d[d.length - 1], 2) + ' TH/s', lx - 10, ly - 8);
+}
+
+// ---- DP arrival map: 64 × 32 cells, empty cells drawn as a faint lattice ----
+const COLS = 64, ROWS = 32;
+let mapState = null;
+function mapGrid(g, w, h) {
+  g.fillStyle = '#0b1119'; g.fillRect(0, 0, w, h);
+  const cw = w / COLS, ch = h / ROWS;
+  g.fillStyle = css('--line2');
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++)
+    g.fillRect(c * cw + cw / 2 - 0.75, r * ch + ch / 2 - 0.75, 1.5, 1.5);
+}
+function drawMap() {
+  if (!mapState) {
+    const {g, w, h} = setup($('c-map'));
+    mapState = {g, w, h, cells: new Float32Array(COLS * ROWS), kind: new Uint8Array(COLS * ROWS),
+      tame: css('--tame'), wild: css('--wild')};
+    // start from a settled picture rather than an empty lattice
+    for (let i = 0; i < 260; i++) {
+      const idx = (Math.random() * mapState.cells.length) | 0;
+      mapState.cells[idx] = 0.1 + Math.random() * 0.75; mapState.kind[idx] = Math.random() < 0.34 ? 0 : 1;
+    }
+  }
+  const {g, w, h, cells, kind, tame, wild} = mapState;
+  const cw = w / COLS, ch = h / ROWS, pad = Math.max(0.8, cw * 0.12);
+  for (let i = 0; i < 3; i++) {
+    const idx = (Math.random() * cells.length) | 0;
+    cells[idx] = 1; kind[idx] = Math.random() < 0.34 ? 0 : 1;
+  }
+  mapGrid(g, w, h);
+  for (let i = 0; i < cells.length; i++) {
+    const a = cells[i];
+    if (a <= 0.02) continue;
+    const c = i % COLS, r = (i / COLS) | 0;
+    g.globalAlpha = Math.min(a, 1) * 0.92;
+    g.fillStyle = kind[i] ? wild : tame;
+    g.fillRect(c * cw + pad, r * ch + pad, cw - 2 * pad, ch - 2 * pad);
+    if (a > 0.9) {   // fresh arrival: a brief bright core
+      g.globalAlpha = (a - 0.9) * 8; g.fillStyle = '#ffffff';
+      g.fillRect(c * cw + cw * 0.35, r * ch + ch * 0.35, cw * 0.3, ch * 0.3);
+    }
+    cells[i] = a * 0.985;
+  }
+  g.globalAlpha = 1;
+  mapState.raf = requestAnimationFrame(drawMap);
+}
+function drawMapStatic() {
+  const {g, w, h} = setup($('c-map'));
+  mapGrid(g, w, h);
+  const cw = w / COLS, ch = h / ROWS, pad = Math.max(0.8, cw * 0.12);
+  let s = 7;
+  const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < 520; i++) {
+    const c = (rnd() * COLS) | 0, r = (rnd() * ROWS) | 0;
+    g.globalAlpha = 0.25 + rnd() * 0.65;
+    g.fillStyle = rnd() < 0.34 ? css('--tame') : css('--wild');
+    g.fillRect(c * cw + pad, r * ch + pad, cw - 2 * pad, ch - 2 * pad);
+  }
+  g.globalAlpha = 1;
+}
+
+// ---- payout model ----
+// 14 BTC prize. The two colliding submitters split 8, 4 is paid to every
+// contributor pro-rata by credited work, and the owner takes 2.
+const MODELS = {
+  a: [['Cracker', 'split between the two colliding submitters', 8/14*100, 'var(--tame)'],
+      ['Pool', 'every contributor, by credited work', 4/14*100, 'var(--wild)'],
+      ['Owner', 'runs the coordinator', 2/14*100, 'var(--owner)']],
+  b: [['Cracker bonus', 'the two colliding submitters', 20, 'var(--tame)'],
+      ['Pool', 'every contributor, by credited work', 66, 'var(--wild)'],
+      ['Owner', 'runs the coordinator', 14, 'var(--owner)']]
+};
+function drawSplit(key) {
+  const parts = MODELS[key];
+  $('splitbar').innerHTML = parts.map(p =>
+    `<div style="flex:${p[2]}; background:${p[3]}" title="${p[0]} ${fmt(p[2], 1)}%">${Math.round(p[2])}%</div>`).join('');
+  $('splitlegend').innerHTML = parts.map(p => {
+    const btc = 14 * p[2] / 100;
+    return `<div><i style="background:${p[3]}"></i><span><strong>${p[0]}</strong> <span class="muted">${p[1]}</span></span>
+      <b>${fmt(btc, 2)} BTC<span>$${Math.round(btc * BTC).toLocaleString('en-US')}</span></b></div>`;
+  }).join('');
+  $('splitnote').innerHTML = `At 418 GPUs the contributor pool divides across 274 GPU-years of work, so a
+    steady single-GPU contributor earns roughly
+    <strong>$${Math.round(14 * (key === 'a' ? 4/14 : 0.66) * BTC / (M / (GH * YR))).toLocaleString('en-US')}</strong>
+    per GPU-year from the share pot, plus a lottery claim on the bonus.`;
+}
+['a', 'b'].forEach(k => $('sw-' + k).addEventListener('click', () => {
+  $('sw-a').setAttribute('aria-pressed', String(k === 'a'));
+  $('sw-b').setAttribute('aria-pressed', String(k === 'b'));
+  drawSplit(k);
+}));
+
+// ---- leaderboard ----
+const WORKERS = [
+  ['rig-norrland',   '8 × RTX 5090', 154.4, 24.1, 1],
+  ['hashbarn',       '6 × RTX 4090', 87.0,  13.6, 1],
+  ['anon-4f29c1',    '4 × RTX 4090', 58.0,  9.1,  1],
+  ['quietfan',       '3 × RTX 5090', 57.9,  8.3,  1],
+  ['garage-cluster', '4 × RTX 3090', 21.2,  4.4,  1],
+  ['mk-desktop',     '1 × RTX 4090', 14.5,  2.6,  1],
+  ['loft-miner',     '2 × RTX 4080', 19.4,  2.2,  0],
+  ['cpu-only-dave',  '32 × Zen 5',   1.4,   0.4,  1]
+];
+const shareCell = (pct, max, d) =>
+  `<span class="share"><i><b style="width:${max ? Math.max(pct / max * 100, 2) : 0}%"></b></i>${pct.toFixed(d)}%</span>`;
+const row = (i, name, hw, rate, work, pct, max, pay, on, idle) => `<tr>
+  <td class="rank">${i + 1}</td>
+  <td><strong>${name}</strong></td>
+  <td class="muted">${hw}</td>
+  <td class="r n">${rate}</td>
+  <td class="r n">${work}</td>
+  <td class="r n">${shareCell(pct, max, pct < 1 ? 2 : 1)}</td>
+  <td class="r n">${pay}</td>
+  <td class="r"><span class="pill ${on ? 'on' : 'off'}">${on ? 'active' : idle}</span></td></tr>`;
+(function lb() {
+  const T = BASE_GPUS * GH * ELAPSED_YR * YR;
+  const max = WORKERS[0][3];
+  $('lb').innerHTML = WORKERS.map((w, i) =>
+    row(i, w[0], w[1], fmt(w[2], 1) + ' GH/s', si(T * w[3] / 100), w[3], max,
+        fmt(14 * 0.26 * w[3] / 100, 3) + ' BTC', w[4], 'idle 3d')).join('');
+})();
+
+// ---- boot ----
+function boot() {
+  updateModel();
+  drawRate();
+  if (mapState && mapState.raf) cancelAnimationFrame(mapState.raf);
+  mapState = null;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) drawMapStatic();
+  else requestAnimationFrame(drawMap);
+}
+drawSplit('a');
+boot();
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(boot, 160); });
+if (document.fonts) document.fonts.ready.then(boot);
+
+// ---- live data: when the coordinator is up, replace the modelled scenario ----
+const liveHist = [];
+async function live() {
+  let s, lb;
+  try {
+    s = await (await fetch('/api/stats')).json();
+    lb = await (await fetch('/api/leaderboard')).json();
+  } catch { setTimeout(live, 6000); return; }  // offline: keep the demo scenario
+
+  const banner = document.querySelector('.banner');
+  $('live-dot').classList.add('live');
+  if (s.solved) {
+    $('live-word').textContent = 'Solved';
+    banner.style.borderLeftColor = 'var(--good)';
+    banner.innerHTML = `<strong>Solved.</strong> Private key recovered: <code>${esc(s.solved.key)}</code>. ` +
+      `Payouts computed by the split below.`;
+  } else {
+    const which = /^test/.test(String(s.puzzle)) ? `${s.bits}-bit test key` : `Puzzle #${s.puzzle}`;
+    $('live-word').textContent = `Live · ${which} · ${s.activeWorkers} of ${s.registeredWorkers} workers active`;
+    banner.style.borderLeftColor = 'var(--good)';
+    banner.innerHTML = `<strong>Live counters.</strong> DP ${s.dpBits}-bit, up ${uptime(s.uptimeSec)}. ` +
+      `The headline numbers, progress, work bank and contributors are this pool's real counters; ` +
+      `the model, rate history and payout projections are for #140.`;
+  }
+
+  // real counters into the tiles, bars and header
+  const r = s.expectedWork ? s.totalWork / s.expectedWork : 0;
+  const pct = (v) => (v * 100 < 0.01 && v > 0 ? '<0.01' : fmt(v * 100, 2)) + '%';
+  $('t-banked').textContent = pct(r);
+  $('t-banked-sub').textContent = `${si(s.totalWork)} of ${si(s.expectedWork)} jumps`;
+  $('b1').style.width = Math.min(r * 100, 100) + '%';
+  $('b1-val').textContent = pct(r);
+  $('b1-cap').textContent = `Jumps credited against the ${si(s.expectedWork)} a solve averages.`;
+  $('t-prob').textContent = pct(pSolved(r));
+  $('b2').style.width = Math.max(pSolved(r) * 100, 0.4) + '%';
+  $('b2-val').textContent = pct(pSolved(r));
+  // pool rate from the change in credited work over the last minute or so
+  const now = Date.now();
+  liveHist.push([now, s.totalWork, s.storedDPs]);
+  while (liveHist.length > 2 && now - liveHist[0][0] > 90000) liveHist.shift();
+  const [t0, w0, d0] = liveHist[0];
+  const dt = (now - t0) / 1000;
+  if (dt > 5) {
+    const rate = (s.totalWork - w0) / dt;
+    const parts = si(rate).split(' ');
+    $('h-rate').innerHTML = `${parts[0]} <small>${parts[1] || ''}H/s</small>`;
+    $('h-sub').textContent = `${fmt(rate / GH, 2)} RTX 4090s, ${s.activeWorkers} active`;
+    $('m-rate').textContent = fmt((s.storedDPs - d0) / dt, 1);
+  } else if (liveHist.length === 1) {
+    $('h-rate').innerHTML = `— <small>H/s</small>`;
+    $('h-sub').textContent = 'measuring…';
+  }
+  // effective number of equal contributors, from the spread of credited work
+  if (lb && lb.workers && !lb.workers.length) {
+    $('t-adv').textContent = '—';
+    $('t-adv-sub').textContent = 'no contributors yet';
+  } else if (lb && lb.workers) {
+    const ws = lb.workers.map((w) => w.shares), sum = ws.reduce((a, b) => a + b, 0);
+    const nEff = sum ? sum * sum / ws.reduce((a, b) => a + b * b, 0) : 0;
+    $('t-adv').textContent = fmt(Math.sqrt(nEff), 1) + '×';
+    $('t-adv-sub').textContent = `vs these ${plural(lb.workers.length, 'contributor')} searching alone`;
+  }
+  $('t-dps').textContent = s.storedDPs.toLocaleString('en-US');
+  document.querySelector('#t-dps + .s').textContent =
+    `${s.totalSubmitted.toLocaleString('en-US')} submitted, ${plural(s.workers, 'contributor')}`;
+
+  // herd bank
+  if (s.bank) {
+    const b = s.bank;
+    $('k-free').textContent = b.free.toLocaleString('en-US');
+    $('k-held').textContent = b.held.toLocaleString('en-US');
+    $('k-herds').textContent = b.herds.toLocaleString('en-US');
+    $('k-avg').textContent = b.free ? si(b.freeAvgJumps) : '—';
+    $('k-bytes').textContent = bytes(b.bytes);
+    $('k-bar').style.width = Math.min(100, b.maxBytes ? b.bytes / b.maxBytes * 100 : 0) + '%';
+    $('k-cap').textContent = `of a ${bytes(b.maxBytes)} cap; least-walked waiting walks are dropped first`;
+    $('bank-meta').textContent = `${plural(b.lots, 'parked lot')}`;
+  }
+
+  // live leaderboard
+  if (lb && lb.workers) {
+    const max = lb.workers.length ? lb.workers[0].pct : 0;
+    $('lb-meta').textContent = lb.workers.length ? plural(lb.workers.length, 'contributor') : '';
+    $('lb').innerHTML = lb.workers.map((w, i) =>
+      row(i, esc(w.label), esc(w.device), '—', si(w.shares), w.pct, max,
+          (4 * w.pct / 100).toFixed(4) + ' BTC', w.active, 'idle')).join('') ||
+      '<tr><td colspan="8" class="muted" style="padding:22px 0;text-align:center">No contributors yet. <a href="/run.html">Start one in your browser</a>.</td></tr>';
+  }
+  setTimeout(live, 3000);
+}
+const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
+const uptime = (sec) => sec < 3600 ? Math.round(sec / 60) + ' min' : sec < 86400 ? fmt(sec / 3600, 1) + ' h' : fmt(sec / 86400, 1) + ' d';
+function esc(s){return String(s).replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));}
+live();
+</script>
+</body>
+</html>

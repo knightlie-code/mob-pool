@@ -1,0 +1,14 @@
+# Never published: local data (holds the pool's secret), private notes, tool settings
+data/
+OPERATOR.md
+.railwayignore
+.claude/
+/dashboard.html
+node_modules/
+*.log
+.DS_Store
+__pycache__/
+
+# Build outputs
+gpu/rckangaroo/build/
+gpu/emu/rckangaroo-emu

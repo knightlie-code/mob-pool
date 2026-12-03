@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Run in Browser · Kangaroo Pool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/theme.css">
+<style>
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-font-smoothing:antialiased}
+.wrap{max-width:720px;margin:0 auto;padding:28px 16px 64px}
+h1{font-family:var(--display);font-weight:700;font-size:clamp(28px,5vw,40px);letter-spacing:-.02em;margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--muted);margin:0 0 20px}
+a{color:var(--accent)}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:20px;margin-bottom:16px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px;font-weight:500}
+input[type=text]{width:100%;font-family:var(--mono);font-size:14px;padding:11px 12px;border-radius:6px;
+  border:1px solid var(--line);background:var(--surface2);color:var(--ink)}
+input[type=text]:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+input[type=range]{width:100%;accent-color:var(--accent);height:26px}
+.btn{font-family:var(--body);font-size:15px;font-weight:600;padding:13px 22px;border-radius:7px;border:0;cursor:pointer;
+  background:var(--accent);color:var(--on-accent)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.stop{background:var(--crit)}
+.btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.chip{font-family:var(--mono);font-size:12px;padding:4px 9px;border-radius:3px;background:var(--surface2);border:1px solid var(--line);color:var(--muted)}
+.chip strong{color:var(--ink)}
+.target{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin-top:4px}
+.stat{background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:12px}
+.stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.stat .v{font-family:var(--mono);font-size:22px;font-weight:500;margin-top:4px;font-variant-numeric:tabular-nums}
+.pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--good);margin-right:6px;vertical-align:middle}
+.running .pulse{animation:p 1.1s infinite}
+@keyframes p{0%,100%{opacity:1}50%{opacity:.3}}
+.note{font-size:13px;color:var(--muted);border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+.note code{font-family:var(--mono);background:var(--surface2);padding:1px 5px;border-radius:3px;font-size:12.5px}
+.banner{font-size:13.5px;background:var(--surface2);border:1px solid var(--line);border-left:3px solid var(--tame);border-radius:4px;padding:11px 14px;margin-bottom:18px}
+.intensity-val{font-family:var(--mono);font-weight:600;float:right;color:var(--ink)}
+.solved{background:var(--good);color:#06160e;border:0}
+.solved .k,.solved .v{color:#06160e}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="topbar-in">
+  <a class="brand" href="/" aria-label="Kangaroo Pool home">
+    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke-width="2" stroke-linecap="round">
+      <path d="M2 22c1.5-7 5.5-7 7 0c1-6 2.5-10 4-12.5" stroke="#f7931a"/>
+      <path d="M24 22c-1.5-7-5.5-7-7 0c-1-6-2.5-10-4-12.5" stroke="#22c7dd"/>
+      <circle cx="13" cy="8" r="2.6" fill="#e8eef6" stroke="none"/>
+    </svg>
+    <span>Kangaroo Pool</span>
+  </a>
+  <nav class="topnav">
+    <a href="/">Pool</a>
+    <a href="/run.html" class="on">Run in browser</a>
+    <a href="/download.html">Download client</a>
+  </nav>
+</div></header>
+<div class="wrap">
+
+<h1>Lend your device to the pool</h1>
+<p class="sub">No install, no signup. Works on a phone, a laptop, an old Mac — any browser. Your work joins the shared search the instant you press start.</p>
+
+<div class="banner">
+  <strong>Honest about your device.</strong> A phone or laptop in a browser is fifty thousand to a few
+  hundred thousand times slower than an RTX 4090, so your slice of the pot will be small. It is real: your browser walks the
+  exact same kangaroo path as the GPU clients, every point it finds is verified, stored and credited by
+  the work it proves, and when you stop or close the tab your unfinished walks go back to the pool for
+  the next person to continue, so none of your walking is thrown away. Big machines
+  belong on the <a href="/download.html">download client</a>.
+</div>
+
+<div class="card">
+  <div class="target" id="target"><span class="chip">loading target…</span></div>
+
+  <label for="addr">Your Bitcoin payout address <span style="color:var(--muted)">— where your share lands if the pool wins</span></label>
+  <input type="text" id="addr" placeholder="bc1q… or 1… (leave blank to contribute anonymously)" autocomplete="off" spellcheck="false">
+
+  <div style="margin:18px 0 6px">
+    <label for="intensity">How much of this device to donate <span class="intensity-val" id="iv">50%</span></label>
+    <input type="range" id="intensity" min="5" max="100" value="50">
+  </div>
+
+  <div class="row" style="margin-top:16px">
+    <button class="btn" id="go">Start contributing</button>
+    <button class="btn stop" id="halt" disabled>Stop</button>
+  </div>
+</div>
+
+<div class="card" id="live" hidden>
+  <div style="font-weight:600;margin-bottom:12px" id="status"><span class="pulse"></span>Searching…</div>
+  <div class="stats">
+    <div class="stat"><div class="k">Your rate</div><div class="v" id="s-rate">—</div></div>
+    <div class="stat"><div class="k">Work credited</div><div class="v" id="s-dps">0</div></div>
+    <div class="stat"><div class="k">This session</div><div class="v" id="s-time">0s</div></div>
+    <div class="stat"><div class="k">Pool total</div><div class="v" id="s-pool">—</div></div>
+  </div>
+  <div class="note" id="ck">Your browser continues walks other contributors started, and when you stop or close the tab it
+  hands them back to the pool, so the walks keep going without you. Points not yet sent are kept in this browser and go
+  out next time, under the same contributor ID.</div>
+</div>
+
+<p class="note" style="border:0">
+  Distinguished points are the only thing that leaves your device: a 16-byte piece of a coordinate and a distance,
+  never a key. The target is <strong>blinded</strong> with a secret offset, and only the coordinator sees
+  points from different contributors side by side, so only the coordinator can join two people's work
+  into a solution. Blinding is a cost on cheating, not a wall: someone running a huge share of the pool
+  could, rarely, find a collision inside their own work and spend extra compute to undo the blind.
+  <a href="https://github.com/RetiredC/RCKangaroo">Kangaroo engine: RCKangaroo (GPLv3)</a>.
+</p>
+
+<script type="module">
+import { parseD } from '/src/rck.js';
+import { syncBody } from '/src/bank-client.js';
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => { for (const [u, v] of [['E',1e18],['P',1e15],['T',1e12],['G',1e9],['M',1e6],['K',1e3]]) if (n >= v) return (n/v).toFixed(2)+u; return String(Math.round(n)); };
+const SERVER = location.origin;
+let worker = null, startT = 0, timer = null, job = null, banked = 0;
+
+const CK_KEY = 'kangaroo-rck-ckpt';      // { target, herd, pending, synced }
+const CREDS_KEY = 'kangaroo-rck-creds';  // { workerId, token, dpBits, target, address }
+const ADDR_KEY = 'kangaroo-addr';
+const LABEL_KEY = 'kangaroo-label';
+$('addr').value = localStorage.getItem(ADDR_KEY) || '';
+$('intensity').addEventListener('input', () => $('iv').textContent = $('intensity').value + '%');
+const load = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+
+async function loadTarget() {
+  try {
+    job = await (await fetch(SERVER + '/api/job')).json();
+    $('target').innerHTML =
+      `<span class="chip">puzzle <strong>${/^test/.test(String(job.puzzle)) ? `${job.range + 1}-bit test key` : '#' + job.puzzle}</strong></span>` +
+      `<span class="chip">blinded target <strong>${job.targetX.slice(0,12)}…</strong></span>` +
+      `<span class="chip">engine <strong>RCKangaroo-compatible</strong></span>` +
+      (job.solved ? `<span class="chip" style="color:var(--good)"><strong>SOLVED</strong></span>` : '');
+    if (job.solved) { $('go').disabled = true; $('go').textContent = 'Puzzle already solved'; }
+  } catch {
+    $('target').innerHTML = '<span class="chip" style="color:var(--crit)">coordinator offline — start it with <code>npm run coordinator</code></span>';
+    $('go').disabled = true;
+  }
+}
+loadTarget();
+pollPool();
+
+async function pollPool() {
+  try { const s = await (await fetch(SERVER + '/api/stats')).json();
+    $('s-pool').textContent = fmt(s.totalWork) + ' jumps'; } catch {}
+  setTimeout(pollPool, 4000);
+}
+
+$('go').addEventListener('click', () => {
+  const address = $('addr').value.trim();
+  localStorage.setItem(ADDR_KEY, address);
+  let label = localStorage.getItem(LABEL_KEY);
+  if (!label) { label = 'browser-' + Math.random().toString(36).slice(2, 7); localStorage.setItem(LABEL_KEY, label); }
+  const intensity = Number($('intensity').value) / 100;
+
+  // same contributor ID across visits, unless the target or payout address changed
+  let creds = load(CREDS_KEY);
+  if (!creds || creds.target !== job.targetX || creds.address !== address) creds = null;
+
+  worker = new Worker('/browser-worker.js', { type: 'module' });
+  worker.onmessage = (e) => handle(e.data, address);
+  worker.postMessage({ type: 'start', server: SERVER, job, creds, intensity, checkpoint: load(CK_KEY),
+    profile: { payoutAddress: address, label, device: navigator.platform || 'browser' } });
+
+  startT = Date.now();
+  $('status').innerHTML = '<span class="pulse"></span>Measuring this device…';
+  $('go').disabled = true; $('halt').disabled = false; $('live').hidden = false;
+  $('status').parentElement.classList.add('running');
+  timer = setInterval(() => $('s-time').textContent = Math.round((Date.now()-startT)/1000) + 's', 1000);
+});
+
+$('halt').addEventListener('click', () => { if (worker) worker.postMessage({ type:'stop' }); $('halt').disabled = true; });
+
+// Tab closing while running: hand the last checkpointed walks back to the pool
+// with a beacon, so they keep going. The checkpoint then holds no herd, and the
+// next visit continues walks from the pool instead.
+addEventListener('pagehide', () => {
+  if (!worker) return;
+  const ck = load(CK_KEY), creds = load(CREDS_KEY);
+  if (!ck || !ck.herd || !creds) return;
+  const list = ck.herd.k.map(([, , d, type, flag]) => ({ d: parseD(d), type, flag }));
+  if (navigator.sendBeacon(SERVER + '/api/bank/sync', new Blob([syncBody(creds, 'main', list, true)]))) {
+    try { localStorage.setItem(CK_KEY, JSON.stringify({ ...ck, herd: null, synced: false })); } catch {}
+  }
+  worker.terminate(); worker = null;
+});
+// back from the back/forward cache: the walks were handed back, so start clean
+addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+
+function handle(m, address) {
+  if (m.type === 'herd') {
+    banked = m.banked || 0;
+  } else if (m.type === 'registered') {
+    localStorage.setItem(CREDS_KEY, JSON.stringify({ ...m.creds, address }));
+  } else if (m.type === 'stat') {
+    $('status').innerHTML = `<span class="pulse"></span>Searching · 1 point = ${fmt(2 ** m.dpBits)} jumps` +
+      (banked ? ` · continuing ${banked} walks other people started` : '') +
+      (m.pending ? ` · ${m.pending} waiting to send` : '');
+    $('s-rate').textContent = fmt(m.rate) + '/s';
+    $('s-dps').textContent = fmt(m.work);
+  } else if (m.type === 'checkpoint') {
+    try { localStorage.setItem(CK_KEY, JSON.stringify(m.data)); } catch {}
+  } else if (m.type === 'solved') {
+    clearInterval(timer);
+    $('live').classList.add('solved');
+    $('status').innerHTML = `THE POOL SOLVED IT — collision ${m.by} × ${m.other}`;
+    $('go').disabled = true; $('halt').disabled = true;
+    localStorage.removeItem(CK_KEY);
+  } else if (m.type === 'stopped') {
+    clearInterval(timer);
+    $('status').innerHTML = `Stopped. ${fmt(m.work)} jumps of work credited this session. ` +
+      (m.released ? `Your ${m.released} walks were handed back to the pool, so they keep going without you.`
+                  : 'Your walks are saved in this browser.');
+    $('go').disabled = false; $('halt').disabled = true;
+    $('status').parentElement.classList.remove('running');
+    if (worker) { worker.terminate(); worker = null; }
+  } else if (m.type === 'error') {
+    $('status').innerHTML = `<span style="color:var(--crit)">error: ${m.msg}</span>`;
+    $('go').disabled = false; $('halt').disabled = true;
+  }
+}
+</script>
+</div>
+</body>
+</html>

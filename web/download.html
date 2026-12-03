@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Client · Kangaroo Pool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/theme.css">
+<style>
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+.wrap{max-width:760px;margin:0 auto;padding:28px 16px 64px}
+h1{font-family:var(--display);font-weight:700;font-size:clamp(28px,5vw,40px);letter-spacing:-.02em;margin:0 0 4px;text-wrap:balance}
+h2{font-family:var(--display);font-weight:600;font-size:19px;margin:30px 0 10px}
+.sub{color:var(--muted);margin:0 0 8px}
+a{color:var(--accent)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:20px;margin-bottom:16px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button{font-family:var(--body);font-size:13.5px;font-weight:500;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.tabs button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+pre{background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:14px 16px;overflow-x:auto;margin:0}
+code{font-family:var(--mono);font-size:13px}
+pre code{color:var(--ink)}
+.cmt{color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:8px 0 2px}
+.spec{background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:12px}
+.spec .k{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.spec .v{font-family:var(--mono);font-size:16px;font-weight:500;margin-top:4px}
+.note{font-size:13px;color:var(--muted);border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:0 10px 8px 0;border-bottom:1px solid var(--line)}
+td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line)}
+td.r,th.r{text-align:right;padding-right:0}
+.pill{font-family:var(--mono);font-size:11px;padding:2px 7px;border-radius:10px;border:1px solid var(--line);color:var(--muted)}
+.pill.fast{color:var(--good);border-color:var(--good)}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="topbar-in">
+  <a class="brand" href="/" aria-label="Kangaroo Pool home">
+    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke-width="2" stroke-linecap="round">
+      <path d="M2 22c1.5-7 5.5-7 7 0c1-6 2.5-10 4-12.5" stroke="#f7931a"/>
+      <path d="M24 22c-1.5-7-5.5-7-7 0c-1-6-2.5-10-4-12.5" stroke="#22c7dd"/>
+      <circle cx="13" cy="8" r="2.6" fill="#e8eef6" stroke="none"/>
+    </svg>
+    <span>Kangaroo Pool</span>
+  </a>
+  <nav class="topnav">
+    <a href="/">Pool</a>
+    <a href="/run.html">Run in browser</a>
+    <a href="/download.html" class="on">Download client</a>
+  </nav>
+</div></header>
+<div class="wrap">
+
+<h1>Run the background client</h1>
+<p class="sub">The browser page is the easy way in. This is the fast way: a native worker that runs in the
+background, uses your full GPU, survives reboots, and checkpoints so stopping costs nothing.</p>
+
+<div class="card">
+  <div class="tabs" role="group" aria-label="Platform">
+    <button data-t="docker" aria-pressed="true">Docker</button>
+    <button data-t="gpu" aria-pressed="false">Native GPU</button>
+    <button data-t="node" aria-pressed="false">Node (no GPU)</button>
+  </div>
+
+  <div id="p-docker">
+    <p class="sub">The NVIDIA image builds the GPU worker for you. It needs the NVIDIA Container Toolkit
+    on Linux, or Docker Desktop with WSL2 on Windows.</p>
+    <pre><code>git clone https://github.com/knightlie-code/mob-pool
+cd mob-pool
+docker build -f gpu/Dockerfile -t kangaroo-gpu .
+
+<span class="cmt"># once per machine: must finish with "SELFTEST: PASS"</span>
+docker run --rm --gpus all kangaroo-gpu selftest
+
+<span class="cmt"># join the pool</span>
+docker run -d --name kangaroo --gpus all --restart unless-stopped --stop-timeout 60 \
+  -v kangaroo:/data \
+  -e SERVER=https://YOUR-POOL-HOST \
+  -e ADDRESS=bc1qyour-payout-address \
+  -e LABEL=my-rig \
+  kangaroo-gpu</code></pre>
+    <p class="sub" style="margin-top:14px">No GPU? The CPU image runs the same walk on one core.</p>
+    <pre><code>docker build -f worker/Dockerfile -t kangaroo-cpu .
+docker run -d --name kangaroo-cpu --restart unless-stopped -v kangaroo-cpu:/data \
+  -e SERVER=https://YOUR-POOL-HOST -e ADDRESS=bc1qyour-payout-address \
+  -e INTENSITY=0.5 kangaroo-cpu</code></pre>
+    <p class="note">Stop anytime with <code>docker stop kangaroo</code>. Stopping hands your walks back to
+    the pool, so whoever starts next continues them, and <code>docker start kangaroo</code> picks up
+    walks from the pool in turn. If the machine dies instead, the herd checkpoint on the
+    <code>/data</code> volume resumes it.</p>
+  </div>
+
+  <div id="p-gpu" hidden>
+    <p class="sub">For NVIDIA cards. A fork of RetiredCoder's RCKangaroo (GPLv3) that streams its points
+    to the pool. RTX 40xx and 50xx cards use his turbo kernels; other cards use the reference CUDA kernel.</p>
+    <pre><code><span class="cmt"># Linux: NVIDIA driver, CUDA Toolkit 12.x (12.8 for RTX 50xx), cmake, g++, Node 20+</span>
+<span class="cmt"># Windows: the same plus Visual Studio 2022; run gpu\build.cmd instead</span>
+git clone https://github.com/knightlie-code/mob-pool
+cd mob-pool
+gpu/build.sh
+
+<span class="cmt"># once per machine: must finish with "SELFTEST: PASS"</span>
+node gpu/selftest.js
+
+<span class="cmt"># join the pool (all GPUs; --gpus 01 for the first two only)</span>
+node gpu/pool-bridge.js \
+  --server https://YOUR-POOL-HOST \
+  --address bc1qyour-payout-address \
+  --label my-rig</code></pre>
+    <p class="note">The self-test solves a throwaway key on your card. Along the way it hands the herd
+    back, takes it again, and survives a crash. Then it replays the walks your card continued in
+    JavaScript and checks that each lands on exactly the point your GPU reported. That proves your card
+    walks the same path as every browser and CPU in the pool. If it fails, do not join: your points
+    could only ever match your own.
+    <kbd>Ctrl-C</kbd> hands your herd back to the pool for others to continue; the next start takes
+    walks from the pool again (<code>--no-bank</code> keeps the herd on your machine instead).</p>
+  </div>
+
+  <div id="p-node" hidden>
+    <p class="sub">Runs on any machine with Node 20+. No GPU needed: good for spare laptops and old Macs.
+    One process uses one core; start one per core you want to give.</p>
+    <pre><code>git clone https://github.com/knightlie-code/mob-pool
+cd mob-pool
+node worker/cli.js \
+  --server https://YOUR-POOL-HOST \
+  --address bc1qyour-payout-address \
+  --intensity 0.5 --label my-laptop</code></pre>
+    <p class="note"><code>--intensity</code> is 0.05&ndash;1: the share of that core it uses. It checkpoints
+    to <code>~/.kangaroo-pool/&lt;label&gt;</code> every 30s, and on <kbd>Ctrl-C</kbd> hands its walks
+    back to the pool for others to continue.</p>
+  </div>
+</div>
+
+<h2>What each device is worth</h2>
+<p class="sub">Measured where we could. A browser phone is in the pool, but a desktop GPU does the work of
+hundreds of thousands of them.</p>
+<div style="overflow-x:auto">
+<table>
+  <thead><tr><th>Device</th><th>Client</th><th class="r">Jumps / second</th><th class="r">Needed to equal one 4090</th></tr></thead>
+  <tbody>
+    <tr><td>RTX 5090</td><td>Native GPU</td><td class="r num">19.3 G</td><td class="r num">0.75</td></tr>
+    <tr><td>RTX 4090</td><td>Native GPU</td><td class="r num">14.5 G</td><td class="r num">1</td></tr>
+    <tr><td>Older NVIDIA</td><td>Native GPU (reference kernel)</td><td class="r num">a few G</td><td class="r num">3&ndash;15</td></tr>
+    <tr><td>One CPU core (Apple M4)</td><td>Node / Docker</td><td class="r num">670 K</td><td class="r num">~22,000</td></tr>
+    <tr><td>Laptop browser tab (Apple M4)</td><td>Browser</td><td class="r num">300 K</td><td class="r num">~48,000</td></tr>
+    <tr><td>Phone browser tab</td><td>Browser</td><td class="r num">~50&ndash;100 K</td><td class="r num">~150,000+</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="note">GPU figures are RetiredCoder's published numbers for his turbo kernels; the self-test prints
+your card's real speed. CPU and laptop figures were measured on this build; the phone figure is an estimate.
+Every device's points count toward its share of the pool payout, and every device walks the same path, so a
+phone's point can be the one that collides with a GPU's. For #140, a walk has to run a long way before it
+can be part of a collision, so keep coming back on the same browser or machine: your walks are saved and
+continue where they stopped. There is no iPhone/Android app: app stores prohibit on-device crypto search, so
+phones take part through the <a href="/run.html">browser page</a>.</p>
+
+<h2>What it does on your machine</h2>
+<p class="sub">It fetches the pool's blinded target, walks kangaroos, and uploads distinguished points: a
+16-byte fragment of a point plus the distance walked to reach it. It never reads your files and never touches
+a wallet. The target it walks is offset by a secret only the pool coordinator knows, so a key your machine
+finds on its own is not the puzzle key; turning it into one means brute-forcing that offset, which would take
+more than a hundred GPU-years. That makes theft by a contributor expensive, not impossible. The coordinator
+itself holds the secret and sweeps the prize, so you are trusting whoever runs the pool to pay out, as with
+any mining pool. The full source is open (GPLv3) so you can read every line before running it.</p>
+
+<script>
+// the commands point at whichever host is serving this page
+document.querySelectorAll('pre code').forEach((c) => {
+  c.innerHTML = c.innerHTML.replaceAll('https://YOUR-POOL-HOST', location.origin);
+});
+document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.tabs button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  ['docker','gpu','node'].forEach((t) => document.getElementById('p-'+t).hidden = (t !== b.dataset.t));
+}));
+</script>
+</div>
+</body>
+</html>

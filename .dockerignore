@@ -1,0 +1,9 @@
+# Shared by all three images (Dockerfile, worker/Dockerfile, gpu/Dockerfile);
+# each copies only the folders it needs.
+node_modules
+data
+*.log
+.claude
+proof
+test
+vendor

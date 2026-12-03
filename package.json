@@ -1,0 +1,17 @@
+{
+  "name": "pooled-kangaroo",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Pooled Pollard-kangaroo solver for exposed-pubkey Bitcoin puzzles (#140)",
+  "scripts": {
+    "start": "node coordinator/server.js",
+    "coordinator": "node coordinator/server.js",
+    "worker": "node worker/cli.js",
+    "test": "node test/e2e.js",
+    "test:core": "node test/solve-core.js",
+    "test:gpu-emu": "node gpu/selftest.js --emu",
+    "gpu:selftest": "node gpu/selftest.js",
+    "gpu:bridge": "node gpu/pool-bridge.js"
+  },
+  "license": "GPL-3.0"
+}

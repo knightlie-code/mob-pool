@@ -1,0 +1,55 @@
+/* Shared look for every page: night-blue ground, Bitcoin orange for the tame
+   herd and primary actions, cyan for the wild herd. Dark only, like the
+   puzzle dashboards people already use. */
+:root{
+  color-scheme:dark;
+  --bg:#080c12; --surface:#0f151e; --surface2:#151d29; --raised:#1a2433;
+  --ink:#e8eef6; --muted:#8a98ad; --faint:#55637a; --line:#1e2938; --line2:#2a3749;
+  --accent:#f7931a; --on-accent:#1a0f02;
+  --tame:#f7931a; --wild:#22c7dd; --owner:#8d9bb3;
+  --good:#3fcf8e; --warn:#f2b84b; --crit:#f06a6a; --nv:#22c7dd;
+  --display:'Chakra Petch',system-ui,sans-serif;
+  --body:'IBM Plex Sans',system-ui,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --r-lg:14px; --r:10px; --r-sm:6px;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--body);
+  font-size:15px; line-height:1.5; -webkit-font-smoothing:antialiased;
+}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.num{font-family:var(--mono); font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+
+/* top bar, same on every page */
+.topbar{position:sticky; top:0; z-index:10; background:rgba(8,12,18,.86);
+  -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); border-bottom:1px solid var(--line)}
+.topbar-in{max-width:1240px; margin:0 auto; padding:0 16px; height:58px; display:flex; align-items:center; gap:22px}
+.brand{display:flex; align-items:center; gap:10px; text-decoration:none; color:var(--ink);
+  font-family:var(--display); font-weight:700; font-size:17px; letter-spacing:-.01em; white-space:nowrap}
+.brand svg{flex:0 0 auto}
+.topnav{display:flex; gap:4px; margin-left:auto; overflow-x:auto; scrollbar-width:none}
+.topnav a{font-size:13.5px; font-weight:500; color:var(--muted); text-decoration:none; padding:7px 12px;
+  border-radius:var(--r-sm); white-space:nowrap}
+.topnav a:hover{color:var(--ink); background:var(--surface2)}
+.topnav a.on{color:var(--ink); background:var(--surface2); box-shadow:inset 0 -2px 0 var(--accent)}
+@media (max-width:560px){
+  .brand span{display:none}
+  .topnav a{padding:7px 9px; font-size:13px}
+}
+
+/* buttons */
+.btn{display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  font-family:var(--body); font-size:14.5px; font-weight:600; padding:11px 18px; border-radius:var(--r-sm);
+  border:1px solid transparent; cursor:pointer; text-decoration:none;
+  background:var(--accent); color:var(--on-accent)}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:transparent; color:var(--ink); border-color:var(--line2)}
+.btn.ghost:hover{background:var(--surface2); filter:none}
+
+h1,h2,h3{font-family:var(--display); margin:0; text-wrap:balance}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important}}
