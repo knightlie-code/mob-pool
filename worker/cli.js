@@ -106,9 +106,18 @@ async function main() {
     console.log(`continuing ${banked} walks from the pool's bank, ${herd.size - banked} fresh (range ${job.range})`);
   }
 
-  let stop = false;
-  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { stop = true; });
   const save = (withHerd = true) => writeJSON(HERD_FILE, { target: job.targetX, herd: withHerd ? herd.serialize() : null, pending, synced });
+  // First Ctrl-C: finish the current slice, hand the walks back, exit. Second: save locally and exit now.
+  let stop = false;
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => {
+    if (stop) {
+      try { save(); } catch { /* exiting anyway */ }
+      console.log(`\nstopped; walks kept in ${HERD_FILE}`);
+      process.exit(130);
+    }
+    stop = true;
+    console.log('\nstopping: handing your walks back to the pool (Ctrl-C again to quit at once)');
+  });
   const sync = async (release) => {
     const r = await bankSync(SERVER, id, 'main', herd.toBank(), release);
     synced = !release;
@@ -129,7 +138,10 @@ async function main() {
         origin.set(x, dp.i);
       });
     }
+    // Yield every slice, even at full intensity: Ctrl-C is only seen when the loop lets go,
+    // and at the pool's DP level a CPU may go a minute or more without a point to send.
     if (INTENSITY < 1) await sleep(slot * (1 - INTENSITY));
+    else await new Promise((r) => setImmediate(r));
 
     if (pending.length && (Date.now() - lastSend > 3000 || pending.length >= 500)) {
       lastSend = Date.now();
@@ -160,6 +172,13 @@ async function main() {
       console.log(`  ${fmt(rate)} jumps/s  credited ${credited} points (${fmt(credited * 2 ** id.dpBits)} jumps)  unsent ${pending.length}`);
       lastLog = Date.now();
     }
+  }
+  if (pending.length) {
+    try {
+      const r = await api('/api/submit', { workerId: id.workerId, token: id.token, dps: pending.slice(0, 5000) });
+      pending = pending.slice(5000);
+      credited += r.credited || 0;
+    } catch { /* kept in the checkpoint, sent next start */ }
   }
   let solved = false;
   try { solved = (await api('/api/job')).solved; } catch { /* offline */ }
