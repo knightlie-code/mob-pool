@@ -3,7 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Run in Browser · Kangaroo Pool</title>
+<title>Run in Browser · mobpool</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="mobpool">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#080c12">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -39,6 +47,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:26px}
 .running .pulse{animation:p 1.1s infinite}
 @keyframes p{0%,100%{opacity:1}50%{opacity:.3}}
 .note{font-size:13px;color:var(--muted);border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+.note.back{border:0;margin:8px 0 0;padding:8px 10px;border-radius:6px;background:var(--surface2);color:var(--ink)}
 .note code{font-family:var(--mono);background:var(--surface2);padding:1px 5px;border-radius:3px;font-size:12.5px}
 .banner{font-size:13.5px;background:var(--surface2);border:1px solid var(--line);border-left:3px solid var(--tame);border-radius:4px;padding:11px 14px;margin-bottom:18px}
 .intensity-val{font-family:var(--mono);font-weight:600;float:right;color:var(--ink)}
@@ -49,13 +58,13 @@ input[type=range]{width:100%;accent-color:var(--accent);height:26px}
 </head>
 <body>
 <header class="topbar"><div class="topbar-in">
-  <a class="brand" href="/" aria-label="Kangaroo Pool home">
+  <a class="brand" href="/" aria-label="mobpool home">
     <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke-width="2" stroke-linecap="round">
       <path d="M2 22c1.5-7 5.5-7 7 0c1-6 2.5-10 4-12.5" stroke="#f7931a"/>
       <path d="M24 22c-1.5-7-5.5-7-7 0c-1-6-2.5-10-4-12.5" stroke="#22c7dd"/>
       <circle cx="13" cy="8" r="2.6" fill="#e8eef6" stroke="none"/>
     </svg>
-    <span>Kangaroo Pool</span>
+    <span>mobpool</span>
   </a>
   <nav class="topnav">
     <a href="/">Pool</a>
@@ -69,12 +78,9 @@ input[type=range]{width:100%;accent-color:var(--accent);height:26px}
 <p class="sub">No install, no signup. Works on a phone, a laptop, an old Mac — any browser. Your work joins the shared search the instant you press start.</p>
 
 <div class="banner">
-  <strong>Honest about your device.</strong> A phone or laptop in a browser is fifty thousand to a few
-  hundred thousand times slower than an RTX 4090, so your slice of the pot will be small. It is real: your browser starts its own
-  walks but jumps by exactly the same rules as the GPU clients, so its walks can meet theirs; every point it finds is verified, stored and credited by
-  the work it proves, and when you stop or close the tab your unfinished walks go back to the pool for
-  the next person to continue, so none of your walking is thrown away. Big machines
-  belong on the <a href="/download.html">download client</a>.
+  Every point your browser finds is credited, and when you stop or close the tab your unfinished walks go
+  back to the pool for the next person to continue. A browser is far slower than a gaming GPU, so if you
+  have one, the <a href="/download.html">download client</a> earns much more.
 </div>
 
 <div class="card">
@@ -83,8 +89,9 @@ input[type=range]{width:100%;accent-color:var(--accent);height:26px}
   <label for="addr">Your Bitcoin payout address <span style="color:var(--muted)">— where your share lands if the pool wins</span></label>
   <input type="text" id="addr" placeholder="bc1q… or 1… (leave blank to contribute anonymously)" autocomplete="off" spellcheck="false">
   <p class="note" style="border:0;margin:6px 0 0">A mainnet address: bc1q…, bc1p…, 1… or 3…. Check it twice:
-  a mistyped address cannot be paid. Your share of the 4 BTC pot is sent if it reaches 0.0001 BTC; the
-  8 BTC cracker share has no minimum.</p>
+  a mistyped address cannot be paid. Your share of the 4.2 BTC pool pot is sent if it reaches 0.0001 BTC;
+  the 8.4 BTC cracker share has no minimum.</p>
+  <p class="note back" id="addr-total" hidden></p>
 
   <div style="margin:18px 0 6px">
     <label for="intensity">How much of this device to donate <span class="intensity-val" id="iv">50%</span></label>
@@ -95,34 +102,32 @@ input[type=range]{width:100%;accent-color:var(--accent);height:26px}
     <button class="btn" id="go">Start contributing</button>
     <button class="btn stop" id="halt" disabled>Stop</button>
   </div>
+  <p class="note" id="safari" hidden><strong>Safari forgets this page after 7 days away</strong>, so you would
+  come back under a new name. Your credit is safe either way: it adds up under your payout address. To stay the
+  same contributor, <span id="safari-how">add this page to your Home Screen</span>.</p>
 </div>
 
 <div class="card" id="live" hidden>
   <div style="font-weight:600;margin-bottom:12px" id="status"><span class="pulse"></span>Searching…</div>
   <div class="stats">
     <div class="stat"><div class="k">Your rate</div><div class="v" id="s-rate">—</div></div>
-    <div class="stat"><div class="k">Work credited</div><div class="v" id="s-dps">0</div></div>
-    <div class="stat"><div class="k">This session</div><div class="v" id="s-time">0s</div></div>
+    <div class="stat"><div class="k">This session · <span id="s-time">0s</span></div><div class="v" id="s-dps">0</div></div>
+    <div class="stat"><div class="k" id="s-total-k">Your total</div><div class="v" id="s-total">—</div></div>
     <div class="stat"><div class="k">Pool total</div><div class="v" id="s-pool">—</div></div>
   </div>
   <div class="note" id="you"></div>
-  <div class="note" id="ck">Your browser continues walks other contributors started, and when you stop or close the tab it
-  hands them back to the pool, so the walks keep going without you. Points not yet sent are kept in this browser and go
-  out next time, under the same contributor ID.</div>
+  <div class="note" id="update" hidden>This page has been updated since you opened it. It keeps working, but when
+  convenient press Stop, <a href="" onclick="location.reload(); return false">reload</a> and press Start again:
+  your walks and credit are kept.</div>
 </div>
 
 <p class="note" id="receipt-p" hidden style="border:0">
-  <a id="receipt" href="#">Download your receipt</a>: the pool's signed statement of the work credited to this
-  browser. Keep it. After the payout, anyone can check it against the published point log, so the pool
-  cannot quietly cut your share.
+  <a id="receipt" href="#">Download your receipt</a>: the pool's signed record of the work credited to this
+  browser. Keep it to check your payout.
 </p>
 
 <p class="note" style="border:0">
-  Distinguished points are the only thing that leaves your device: a 16-byte piece of a coordinate and a distance,
-  never a key. The target is <strong>blinded</strong> with a secret offset, and only the coordinator sees
-  points from different contributors side by side, so only the coordinator can join two people's work
-  into a solution. Blinding is a cost on cheating, not a wall: someone running a huge share of the pool
-  could, rarely, find a collision inside their own work and spend extra compute to undo the blind.
+  Only distinguished points leave your device: a 16-byte piece of a coordinate and a distance, never a key.
   <a href="https://github.com/RetiredC/RCKangaroo">Kangaroo engine: RCKangaroo (GPLv3)</a>.
 </p>
 
@@ -130,10 +135,13 @@ input[type=range]{width:100%;accent-color:var(--accent);height:26px}
 import { parseD } from '/src/rck.js';
 import { syncBody } from '/src/bank-client.js';
 import { publicName } from '/src/names.js';
+import { browserDevice } from '/src/hardware.js';
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => { for (const [u, v] of [['E',1e18],['P',1e15],['T',1e12],['G',1e9],['M',1e6],['K',1e3]]) if (n >= v) return (n/v).toFixed(2)+u; return String(Math.round(n)); };
 const SERVER = location.origin;
-let worker = null, startT = 0, timer = null, job = null, banked = 0;
+// only the kind of device ("Mac", "iPhone", "Windows"...), shown next to your name on the leaderboard
+const DEVICE = browserDevice(navigator.userAgentData?.platform || navigator.platform, navigator.userAgent, navigator.maxTouchPoints);
+let worker = null, startT = 0, timer = null, job = null, banked = 0, solvedShown = false;
 
 const CK_KEY = 'kangaroo-rck-ckpt';      // { target, herd, pending, synced }
 const CREDS_KEY = 'kangaroo-rck-creds';  // { workerId, token, dpBits, target, address }
@@ -163,7 +171,7 @@ showReceipt();
 
 // The latest signed receipt, as a file the contributor can keep (tools/audit.js checks it).
 function showName(workerId) {
-  $('you').textContent = `You appear on the leaderboard as ${publicName(workerId)}. The pool never sees a name.`;
+  $('you').textContent = `You appear on the leaderboard as ${publicName(workerId)}, Browser${DEVICE ? ' · ' + DEVICE : ''}. The pool never sees a name.`;
 }
 { const c = load(CREDS_KEY); if (c && c.workerId) showName(c.workerId); }
 localStorage.removeItem('kangaroo-label');   // older versions kept a made-up name here
@@ -177,10 +185,63 @@ function showReceipt() {
   $('receipt-p').hidden = false;
 }
 
+let polls = 0;
 async function pollPool() {
   try { const s = await (await fetch(SERVER + '/api/stats')).json();
     $('s-pool').textContent = fmt(s.totalWork) + ' jumps'; } catch {}
+  if (++polls % 4 === 0) refreshTotal();
   setTimeout(pollPool, 4000);
+}
+
+// "Your total": everything credited to this payout address, from every browser, device and visit,
+// added up by the pool the same way the payout is. So a contributor whose browser forgot them (Safari
+// does after 7 days away), or who joins from another device, still sees one growing total. Without
+// an address, this browser's own total from its signed receipt.
+const looksLikeAddress = (a) => /^(bc1[a-z0-9]{8,87}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$/i.test(a);
+async function refreshTotal() {
+  const a = $('addr').value.trim();
+  const mine = load(RECEIPT_KEY);
+  const fallback = () => {
+    $('addr-total').hidden = true;
+    $('s-total-k').textContent = 'This browser, all visits';
+    $('s-total').textContent = mine && Number(mine.work) ? fmt(Number(mine.work)) + ' jumps' : '—';
+  };
+  if (!looksLikeAddress(a)) return fallback();
+  let t;
+  try {
+    const r = await fetch(SERVER + '/api/address', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ address: a }) });
+    if (!r.ok) return fallback();
+    t = await r.json();
+  } catch { return; }   // offline: keep what is shown
+  if (a !== $('addr').value.trim()) return;   // typed on meanwhile
+  $('s-total-k').textContent = 'Your total, this address';
+  $('s-total').textContent = fmt(t.shares) + ' jumps';
+  const back = $('addr-total');
+  back.hidden = !(t.shares > 0);
+  if (t.shares > 0) {
+    back.textContent = `This address already has ${fmt(t.shares)} jumps of credited work` +
+      (t.count > 1 ? `, from ${t.count} browsers, devices or visits` : '') +
+      `, on the leaderboard as ${t.name}. Everything you add counts toward the same total.`;
+  }
+}
+let typing = null;
+$('addr').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(refreshTotal, 500); });
+refreshTotal();
+
+// Safari (and every browser on iPhone and iPad) deletes a site's saved data after 7 days without
+// a visit. A Home Screen or Dock web app keeps it, so suggest that until the page runs as one.
+{
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const macSafari = !ios && /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg\/|OPR|Firefox/.test(ua);
+  const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  if ((ios || macSafari) && !installed) {
+    $('safari-how').textContent = ios
+      ? 'tap Share, then Add to Home Screen, and open it from there'
+      : 'choose File, then Add to Dock, and open it from there';
+    $('safari').hidden = false;
+  }
 }
 
 $('go').addEventListener('click', () => {
@@ -195,7 +256,7 @@ $('go').addEventListener('click', () => {
   worker = new Worker('/browser-worker.js', { type: 'module' });
   worker.onmessage = (e) => handle(e.data, address);
   worker.postMessage({ type: 'start', server: SERVER, job, creds, intensity, checkpoint: load(CK_KEY),
-    profile: { payoutAddress: address, kind: 'browser' } });   // no name, nothing about the device
+    profile: { payoutAddress: address, kind: 'browser', hardware: DEVICE } });   // no name
 
   startT = Date.now();
   $('status').innerHTML = '<span class="pulse"></span>Measuring this device…';
@@ -234,6 +295,8 @@ function handle(m, address) {
       (m.pending ? ` · ${m.pending} waiting to send` : '');
     $('s-rate').textContent = fmt(m.rate) + '/s';
     $('s-dps').textContent = fmt(m.work);
+  } else if (m.type === 'update') {
+    $('update').hidden = false;
   } else if (m.type === 'receipt') {
     try { localStorage.setItem(RECEIPT_KEY, JSON.stringify(m.receipt)); } catch {}
     showReceipt();
@@ -243,11 +306,13 @@ function handle(m, address) {
     clearInterval(timer);
     $('live').classList.add('solved');
     $('status').innerHTML = `THE POOL SOLVED IT — collision ${m.by} × ${m.other}`;
+    solvedShown = true;
     $('go').disabled = true; $('halt').disabled = true;
     localStorage.removeItem(CK_KEY);
   } else if (m.type === 'stopped') {
     clearInterval(timer);
-    $('status').innerHTML = `Stopped. ${fmt(m.work)} jumps of work credited this session. ` +
+    refreshTotal();
+    if (!solvedShown) $('status').innerHTML = `Stopped. ${fmt(m.work)} jumps of work credited this session. ` +
       (m.released ? `Your ${m.released} walks were handed back to the pool, so they keep going without you.`
                   : 'Your walks are saved in this browser.');
     $('go').disabled = false; $('halt').disabled = true;

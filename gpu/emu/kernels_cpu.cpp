@@ -1,7 +1,7 @@
 // CPU port of RCKangaroo's reference kernels (RCGpuCore.cu: KernelGen, KernelA,
 // KernelB, KernelC), statement by statement, over the same device memory
 // layout. Field arithmetic goes through RCKangaroo's own EcInt (Ec.cpp).
-// Lets the kangaroo-pool fork's unmodified host code run on any machine.
+// Lets the mobpool fork's unmodified host code run on any machine.
 // Test-only; the real build compiles RCGpuCore.cu with nvcc instead.
 
 #include <cstring>

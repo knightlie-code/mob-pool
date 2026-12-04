@@ -1,0 +1,96 @@
+# Publishes the worker images that compose.yaml runs:
+#   ghcr.io/<owner>/mob-pool-cpu   linux/amd64 and linux/arm64 (Raspberry Pi, Apple silicon)
+#   ghcr.io/<owner>/mob-pool-gpu   linux/amd64, NVIDIA
+# tagged latest, v<CLIENT_VERSION> (src/version.js) and the commit.
+#
+# A release is a raise of CLIENT_VERSION: pushes that leave it alone build nothing, so
+# contributors' hourly update check only restarts their workers for a real client change.
+# Run it by hand (Actions > images > Run workflow) to rebuild the current version anyway.
+name: images
+
+on:
+  push:
+    branches: [main]
+    paths: [src/version.js, .github/workflows/images.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: images
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: mob-pool-cpu
+            file: worker/Dockerfile
+            platforms: linux/amd64,linux/arm64
+          - name: mob-pool-gpu
+            file: gpu/Dockerfile
+            platforms: linux/amd64
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Client version
+        id: v
+        run: |
+          v=$(sed -n 's/^export const CLIENT_VERSION = \([0-9][0-9]*\);.*/\1/p' src/version.js)
+          test -n "$v" || { echo "no CLIENT_VERSION in src/version.js"; exit 1; }
+          echo "client=$v" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.name }}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Already published?
+        id: have
+        run: |
+          if [ "${{ github.event_name }}" != workflow_dispatch ] &&
+             docker manifest inspect "${{ steps.v.outputs.image }}:v${{ steps.v.outputs.client }}" > /dev/null 2>&1; then
+            echo "v${{ steps.v.outputs.client }} is already published; raise CLIENT_VERSION to release"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Make room for the CUDA build image
+        if: steps.have.outputs.skip != 'true' && matrix.name == 'mob-pool-gpu'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: docker/setup-qemu-action@v3
+        if: steps.have.outputs.skip != 'true' && contains(matrix.platforms, 'arm64')
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.have.outputs.skip != 'true'
+
+      - id: meta
+        if: steps.have.outputs.skip != 'true'
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.v.outputs.image }}
+          tags: |
+            type=raw,value=latest
+            type=raw,value=v${{ steps.v.outputs.client }}
+            type=sha
+
+      - uses: docker/build-push-action@v6
+        if: steps.have.outputs.skip != 'true'
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          platforms: ${{ matrix.platforms }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

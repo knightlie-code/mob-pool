@@ -33,7 +33,7 @@
 	#if defined(__x86_64__) || defined(__i386__)
 		#include <x86intrin.h>
 	#else
-		// kangaroo-pool fork: portable carry helpers for ARM64 hosts (Grace, Jetson)
+		// mobpool fork: portable carry helpers for ARM64 hosts (Grace, Jetson)
 		static inline unsigned char _addcarry_u64(unsigned char c, unsigned long long a, unsigned long long b, unsigned long long* out)
 		{ unsigned __int128 s = (unsigned __int128)a + b + c; *out = (unsigned long long)s; return (unsigned char)(s >> 64); }
 		static inline unsigned char _subborrow_u64(unsigned char c, unsigned long long a, unsigned long long b, unsigned long long* out)

@@ -10,6 +10,10 @@ COPY package.json ./
 COPY src ./src
 COPY coordinator ./coordinator
 COPY web ./web
+# the one-line installers, the CPU worker they download, and compose.yaml, all served by the pool
+COPY install ./install
+COPY worker/cli.js ./worker/
+COPY compose.yaml ./
 ENV PUZZLE=140
 EXPOSE 8140
 CMD ["node", "coordinator/server.js"]

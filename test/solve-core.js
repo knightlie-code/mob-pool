@@ -6,6 +6,7 @@
 //   node test/solve-core.js 30 35 40
 
 import { Pool } from '../coordinator/pool.js';
+import { SPLIT } from '../coordinator/payout.js';
 import { getPuzzle } from '../src/puzzles.js';
 import { Herd, cryptoRandomBig, dHex, xKey } from '../src/rck.js';
 
@@ -57,7 +58,7 @@ for (const id of ids.length ? ids : [30, 35, 40]) {
   const pay = pool.payout((w) => ADDRESSES[Number(w.slice(1))] || '');
   const sum = pay.outputs.reduce((a, o) => a + o.sats, pay.operatorSats);
   const crackerPaid = pay.outputs.reduce((a, o) => a + o.crackerSats, 0n);
-  const payOk = sum === pay.prizeSats && crackerPaid === pay.crackerPot && pay.operatorSats >= pay.prizeSats * 2n / 14n;
+  const payOk = sum === pay.prizeSats && crackerPaid === pay.crackerPot && pay.operatorSats >= pay.prizeSats * SPLIT.operator / SPLIT.of;
   const keyHidden = !!pool.stats().solved && pool.stats().solved.key === undefined;
   const ok = keyOk && blindHidden && fraudOk && replayOk !== false && unitOk && payOk && keyHidden;
   allOk &&= ok;

@@ -66,12 +66,12 @@ private:
 	TCubinCall cc;
 	void Asm_CallGpuKernelAB();
 
-	// kangaroo-pool fork
+	// mobpool fork
 	bool LoadState();
 	bool LoadSeed();
 	bool KernelFailed;
 public:
-	// kangaroo-pool fork: checkpoint of the whole herd (points, distances, L1S2
+	// mobpool fork: checkpoint of the whole herd (points, distances, L1S2
 	// flags) so a pool worker can stop and resume without losing its walks
 	char StatePath[1024];    // "" = no checkpointing
 	char SeedPath[1024];     // walks from the pool's herd bank to start with ("" = none)

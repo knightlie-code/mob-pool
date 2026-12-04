@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds rckangaroo-emu: the kangaroo-pool fork's host code (gpu/rckangaroo,
+# Builds rckangaroo-emu: the mobpool fork's host code (gpu/rckangaroo,
 # unmodified) linked against a CPU port of the reference kernels, so the whole
 # GPU worker path runs on a machine with no NVIDIA card. Test-only.
 set -e

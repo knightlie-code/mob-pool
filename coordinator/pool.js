@@ -155,7 +155,7 @@ export class Pool {
     this.totalDPs += 1;
   }
 
-  // The payout by coordinator/payout.js: before a solve, a preview of the 4/14 split.
+  // The payout by coordinator/payout.js: before a solve, a preview of the 30% pool share.
   // A worker's work is a sum of 2^dp at one fixed dp, so it is an exact integer.
   payout(addressOf, opts = {}) {
     const workers = [...this.ledger].map(([id, e]) => ({ id, address: addressOf(id), work: BigInt(e.work) }));

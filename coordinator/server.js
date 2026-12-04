@@ -1,10 +1,18 @@
 // Coordinator HTTP server. Zero external dependencies -- Node built-ins only.
 //
-//   GET  /api/job                                       -> blinded target + walk params
-//   POST /api/register  { payoutAddress, kind, dpBits }         -> { workerId, token, dpBits, name }
-//   POST /api/submit    { workerId, token, dps:[{x,d,t}] }      -> { solved, dead, credited, rejected, receipt }
+//   GET  /api/job                                       -> blinded target + walk params + newest client version
+//   GET  /api/map?since=<seq>                           -> cells (top 11 bits of x) and types of the last points
+//   POST /api/register  { payoutAddress, kind, hardware, dpBits } -> { workerId, token, dpBits, name }
+//   POST /api/submit    { workerId, token, dps:[{x,d,t}], hardware? } -> { solved, dead, credited, rejected, receipt }
 //   GET  /api/stats                                     -> live pool stats + payout preview
-//   GET  /api/leaderboard                               -> credited work per worker
+//   GET  /api/leaderboard                               -> credited work and rate per contributor (one row
+//                                                          per payout address, however many worker ids)
+//   POST /api/address   { address }                     -> that address's total over all its worker ids
+//   GET  /api/history                                   -> credited work every 5 minutes, last 30 days
+//   GET  /api/origin                                    -> { origin }: the address other devices reach this pool at
+//   GET  /install.sh, /install.ps1                      -> one-line installers (install/), pointed at this pool
+//   GET  /client.tar.gz                                 -> the CPU worker they run (coordinator/bundle.js)
+//   GET  /compose.yaml                                  -> compose.yaml with SERVER defaulting to this pool
 //   GET  /*                                             -> static site (web/) and /src modules
 //
 // Public ledger (coordinator/ledger.js, checked by tools/audit.js):
@@ -13,7 +21,9 @@
 //   GET  /api/ledger/credits  every contributor: public name, address fingerprint (the address itself
 //                             after the payout), DP level, points, work
 //
-// Privacy: the pool takes no name and nothing about the machine but its kind (cpu, gpu, browser).
+// Privacy: the pool takes no name and no computer name. About the machine it keeps the kind (cpu,
+// gpu, browser) and a hardware label rebuilt from known model patterns (src/hardware.js), like
+// "Apple M4", "RTX 4080" or "Mac" for a browser; any other text a client sends is dropped.
 // Contributors appear under a name made from their random worker id (src/names.js), and payout
 // addresses stay private until the payout transaction makes them public anyway.
 //   GET  /api/ledger/log      the whole point log, once the prize is paid (Range requests work).
@@ -32,6 +42,11 @@
 //   PAYOUT_TXIDS        once the payout transaction(s) are broadcast: their txids, comma-separated.
 //                       Releases the key, c and the point log. Known test keys release at once.
 //   DATA_DIR, PORT
+//   BTC_PRICE_URL       where the front page's BTC price comes from, hourly: comma-separated, tried in
+//                       order (default mempool.space, then Coinbase); "off" for none, and then the page
+//                       shows no dollar figures
+//   POOL_URL            this pool's public address, for the installers it serves (default: the
+//                       scheme and host each request came in on, X-Forwarded-* behind a proxy)
 //
 // Herd bank (coordinator/bank.js), all authenticated with workerId + token:
 //   POST /api/bank/take  { herd, tame, wild }  -> packed walks (octet-stream)
@@ -40,13 +55,18 @@
 
 import http from 'http';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { Pool } from './pool.js';
 import { DPStore } from './store.js';
-import { PRIZE_SATS, MIN_PAYOUT_SATS, SPLIT, payoutJSON, addressId } from './payout.js';
+import { PRIZE_SATS, MIN_PAYOUT_SATS, SPLIT, payoutJSON, addressId, addressInfo } from './payout.js';
 import { publicName, KINDS } from '../src/names.js';
+import { hardwareLabel } from '../src/hardware.js';
+import { CLIENT_VERSION } from '../src/version.js';
+import { History } from './history.js';
+import { clientFiles, tarGz } from './bundle.js';
 import { headMessage, receiptMessage, newSigningKey, signer } from './ledger.js';
 import { Bank } from './bank.js';
 import { getPuzzle } from '../src/puzzles.js';
@@ -133,13 +153,15 @@ const released = () => !!pool.solved && (KNOWN_KEY || PAYOUT_TXIDS.length > 0);
 // ---- workers (persisted, token hashes only) ----
 const workers = new Map(Object.entries(store.loadJSON('workers.json') || {}));
 for (const w of workers.values()) w.created ||= Date.now();
-// Older versions kept a name (often the computer's) and a hardware string; keep only the kind.
+// Older versions kept a name (often the computer's) and a free-text device string, which for
+// GPUs held the computer's name too. Keep the kind and only the model the device string names.
 const kindOf = (kind, device = '', label = '') => (KINDS[kind] ? kind
   : /gpu/i.test(device) ? 'gpu' : /^browser-/.test(label) ? 'browser' : 'cpu');
 let scrubbed = 0;
 for (const w of workers.values()) {
   if (!('label' in w) && !('device' in w)) continue;
   w.kind = kindOf(w.kind, w.device, w.label);
+  w.hardware = hardwareLabel(w.kind, w.device);
   delete w.label; delete w.device;
   scrubbed++;
 }
@@ -153,7 +175,52 @@ let dirty = false;
 // ---- the point log is the ledger ----
 const entries = store.load((id) => (workers.get(id) || {}).dpBits);
 pool.rehydrate(entries);
-pool.onCredit = (xHex, d, type, worker, dp) => store.add(xHex, d, type, worker, dp);
+
+// The front page's point map: the cells of the last points accepted. A cell is the top 11 bits
+// of a point's x (1/2048 of x-space) and its type, nothing else: too little to use a point, and
+// nothing about who sent it.
+const MAP_KEEP = 600;
+const mapRecent = [];          // [seq, cell, type]
+let mapSeq = Date.now() * 1000;   // keeps rising across restarts, so a page's ?since never points into a new run
+const mapAdd = (xHex, type) => {
+  mapRecent.push([++mapSeq, parseInt(xHex.slice(0, 3), 16) >> 1, Number(type) ? 1 : 0]);
+  if (mapRecent.length > MAP_KEEP) mapRecent.shift();
+};
+for (const e of entries.slice(-MAP_KEEP)) mapAdd(e.xHex, e.type);
+
+pool.onCredit = (xHex, d, type, worker, dp) => { store.add(xHex, d, type, worker, dp); mapAdd(xHex, type); };
+
+// ---- measured rates: credited work sampled every minute (coordinator/history.js) ----
+const history = new History(DATA_DIR, { sampleMs: Number(process.env.HISTORY_SAMPLE_SEC || 60) * 1000 });
+const activeCount = () => [...workers.values()].filter(isActive).length;
+// Most workers active at once, kept across restarts. A pool without peak.json starts from the
+// busiest sample in history.log.
+let peak = store.loadJSON('peak.json') || history.long.reduce((b, [t, , a]) => (a > b.active ? { active: a, at: t } : b), { active: 0, at: 0 });
+const notePeak = (active) => {
+  if (active > peak.active) { peak = { active, at: Date.now() }; store.saveJSON('peak.json', peak); }
+  return active;
+};
+const takeSample = () => history.sample(pool.totalWork, notePeak(activeCount()), pool.ledger);
+setInterval(takeSample, history.sampleMs).unref();
+
+// ---- BTC price for the dollar figures on the front page ----
+// sources in order; each answers {"USD": n} (mempool.space) or {"data": {"amount": "n"}} (Coinbase)
+const PRICE_URLS = (process.env.BTC_PRICE_URL || (TEST_BITS ? 'off'
+  : 'https://mempool.space/api/v1/prices,https://api.coinbase.com/v2/prices/BTC-USD/spot')).split(',').filter((u) => u && u !== 'off');
+let btcUsd = null;
+async function fetchPrice() {
+  if (!PRICE_URLS.length) return;
+  let got = false;
+  for (const u of PRICE_URLS) {
+    try {
+      const j = await (await fetch(u, { signal: AbortSignal.timeout(15000) })).json();
+      const usd = Number(j.USD ?? j.data?.amount);
+      if (usd > 0 && usd < 1e8) { btcUsd = Math.round(usd); got = true; break; }
+    } catch { /* next source */ }
+  }
+  setTimeout(fetchPrice, got ? 3600e3 : 300e3).unref();   // failed: try again in 5 minutes
+}
+fetchPrice();
 if (entries.length) console.log(`rehydrated ${entries.length} points from ${pool.ledger.size} contributors; log sha256 ${store.head().sha256}`);
 
 const addressOf = (id) => (workers.get(id) || {}).payoutAddress || '';
@@ -165,6 +232,50 @@ function currentPayout() {   // recomputed at most every 10 s, and at once after
   }
   return payoutCache;
 }
+
+// Contributors as people see them. A browser that comes back with a new worker id (Safari cleared
+// it, another browser, another device) is still the same person if it pays to the same address,
+// and the payout already adds work up per address: so the leaderboard and "your total" do too.
+// Each group is named after its first worker id. Workers without a usable address stand alone.
+let groupCache = null, groupAt = 0;
+function contributorGroups() {
+  if (groupCache && Date.now() - groupAt < 5000) return groupCache;
+  const p = currentPayout(), pay = new Map();
+  for (const o of p.outputs) for (const id of o.workers) pay.set(id, { status: 'paid', sats: Number(o.poolSats) });
+  for (const b of p.belowMinimum) for (const id of b.workers) pay.set(id, { status: 'below-minimum', sats: 0 });
+  for (const u of p.unpayable) pay.set(u.worker, { status: 'no-address', sats: 0 });
+  const created = (id) => (workers.get(id) || {}).created ?? Infinity;
+  const groups = new Map();
+  for (const [id, e] of pool.ledger.entries()) {
+    const w = workers.get(id) || {};
+    const info = addressInfo(w.payoutAddress || '');
+    const key = info ? info.script : 'id:' + id;
+    let g = groups.get(key);
+    if (!g) groups.set(key, g = { script: info ? info.script : null, ids: [], first: id, work: 0, dps: 0,
+      rate: null, active: false, lastSeen: 0, machines: new Set() });
+    g.ids.push(id);
+    g.work += Number(e.work);
+    g.dps += e.dps;
+    const r = history.workerRate(id, e.work);
+    if (r != null) g.rate = (g.rate || 0) + r;
+    g.active ||= isActive(w);
+    g.lastSeen = Math.max(g.lastSeen, w.lastSeen || 0);
+    if (created(id) < created(g.first)) g.first = id;
+    g.machines.add((KINDS[w.kind] || 'Unknown') + (w.hardware ? ' · ' + w.hardware : ''));
+  }
+  groupCache = [...groups.values()].map((g) => {
+    const w = workers.get(g.first) || {};
+    const py = pay.get(g.first) || { status: 'paid', sats: 0 };
+    return { script: g.script, id: g.first, name: publicName(g.first), count: g.ids.length,
+      kind: KINDS[w.kind] || '-', hardware: w.hardware || '', machines: [...g.machines],
+      shares: g.work, dps: g.dps, pct: pool.totalWork ? 100 * g.work / pool.totalWork : 0,
+      active: g.active, rate: g.rate, idleMin: g.lastSeen ? Math.floor((Date.now() - g.lastSeen) / 60000) : null,
+      payoutSats: py.sats, payStatus: py.status };
+  }).sort((a, b) => b.shares - a.shares);
+  groupAt = Date.now();
+  return groupCache;
+}
+const publicRow = ({ script, ...row }) => row;   // the address itself stays private
 
 // the payout with address fingerprints in place of addresses, for before the release
 function fingerprinted(p) {
@@ -244,7 +355,8 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { persist(); proc
 
 // ---- http ----
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json' };
 
 function send(res, code, body, type = 'application/json') {
   const data = type === 'application/json' ? JSON.stringify(body) : body;
@@ -278,23 +390,59 @@ function readBody(req, limit = 4e6) {
 
 const isActive = (w) => w.lastSeen && Date.now() - w.lastSeen < 90000;
 
+// ---- installers: what the Download page's one-line commands fetch ----
+// The pool's address as the visitor reached it; POOL_URL overrides. Only a plain scheme and host
+// pass, since the answer is written into a script the visitor runs.
+const POOL_URL = (process.env.POOL_URL || '').replace(/\/$/, '');
+// A pool run on a home machine is reached as localhost there, but other devices on the network
+// need the machine's own address, so for a localhost visitor it stands in.
+function originOf(req) {
+  if (POOL_URL) return POOL_URL;
+  const first = (v) => String(v || '').split(',')[0].trim();
+  const proto = first(req.headers['x-forwarded-proto']) || (req.socket.encrypted ? 'https' : 'http');
+  const host = first(req.headers['x-forwarded-host']) || first(req.headers.host);
+  const m = /^(\[::1\]|[a-z0-9.-]+)(:\d{1,5})?$/i.exec(host);
+  if (!/^https?$/.test(proto) || !m) return null;
+  const lan = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/i.test(m[1]) && lanAddresses()[0];
+  return `${proto}://${lan || m[1]}${m[2] || ''}`;
+}
+
+// this machine's IPv4 addresses on a private network, Wi-Fi and Ethernet first; VPN tunnels and
+// virtual machines' or containers' networks are not where the other devices are
+function lanAddresses() {
+  const found = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    if (/^(utun|tun|tap|ppp|ipsec|wg|tailscale|zt|docker|br-|veth|vmnet|vboxnet|bridge|awdl|llw)/i.test(name)) continue;
+    for (const a of list || []) {
+      if ((a.family === 'IPv4' || a.family === 4) && !a.internal &&
+          /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address)) found.push({ name, address: a.address });
+    }
+  }
+  const rank = (n) => (/^(en|eth|wl|wi-?fi|ethernet)/i.test(n) ? 0 : 1);
+  return found.sort((x, y) => rank(x.name) - rank(y.name)).map((a) => a.address);
+}
+const INSTALL_FILES = { '/install.sh': 'install/install.sh', '/install.ps1': 'install/install.ps1', '/compose.yaml': 'compose.yaml' };
+let clientTgz = null;   // built once: the files cannot change while this process runs
+takeSample();   // the first sample, now that workers are known
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (req.method === 'OPTIONS') return send(res, 204, '');
 
   if (url.pathname === '/api/job' && req.method === 'GET') {
-    return send(res, 200, { puzzle: PUZZLE, ...pool.job(), solved: !!pool.solved });
+    return send(res, 200, { puzzle: PUZZLE, ...pool.job(), solved: !!pool.solved, client: CLIENT_VERSION });
   }
 
   if (url.pathname === '/api/register' && req.method === 'POST') {
     const body = await readBody(req, 4096);
     const workerId = 'w_' + crypto.randomBytes(6).toString('hex');
     const token = crypto.randomBytes(16).toString('hex');
-    // any name or machine description an older client sends is not kept, only its kind
+    // a name an older client sends is not kept; of its device string, only a known model
+    const kind = kindOf(body.kind, String(body.device || ''), String(body.label || ''));
     const w = {
       id: workerId, tokenHash: hashTok(token),
       payoutAddress: String(body.payoutAddress || '').trim().slice(0, 96),
-      kind: kindOf(body.kind, String(body.device || ''), String(body.label || '')),
+      kind, hardware: hardwareLabel(kind, body.hardware ?? body.device),
       dpBits: pool.clampDP(body.dpBits), spot: 0, strikes: 0, lastSeen: Date.now(), created: Date.now(),
     };
     workers.set(workerId, w);
@@ -308,6 +456,8 @@ const server = http.createServer(async (req, res) => {
     if (!w || w.tokenHash !== hashTok(body.token)) return send(res, 401, { error: 'unknown worker' });
     if (w.strikes >= 3) return send(res, 403, { error: 'worker disabled after invalid submissions' });
     w.lastSeen = Date.now();
+    // clients restate their hardware on their first submit of a run (a GPU rig learns its card names then)
+    if (body.hardware !== undefined) w.hardware = hardwareLabel(w.kind, body.hardware);
     const dps = Array.isArray(body.dps) ? body.dps.slice(0, 5000) : [];
     const r = pool.submit(w, dps, { verifyFrac: VERIFY_FRAC });
     dirty = true;
@@ -325,7 +475,7 @@ const server = http.createServer(async (req, res) => {
     }
     return send(res, 200, {
       solved: r.solved ? { by: r.solved.byWorker, other: r.solved.otherWorker } : null,
-      dead: r.dead, credited: r.credited, rejected: r.rejected, receipt: receiptFor(w.id),
+      dead: r.dead, credited: r.credited, rejected: r.rejected, receipt: receiptFor(w.id), client: CLIENT_VERSION,
     });
   }
 
@@ -363,13 +513,33 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { held: bank.check(w.id, Array.isArray(body.herds) ? body.herds.slice(0, 64).map(String) : []) });
   }
 
+  // ?since=<seq>: only newer points. A since the pool doesn't know (it restarted) gets them all.
+  if (url.pathname === '/api/map' && req.method === 'GET') {
+    const since = Number(url.searchParams.get('since')) || 0;
+    const first = mapRecent.length ? mapRecent[0][0] : mapSeq + 1;
+    const full = !(since >= first - 1 && since <= mapSeq);   // a fresh page, or a since from before a restart
+    const pts = full ? mapRecent : mapRecent.filter((p) => p[0] > since);
+    return send(res, 200, { seq: mapSeq, full, cells: pts.map((p) => p[1]), types: pts.map((p) => p[2]) });
+  }
+
+  if (url.pathname === '/api/history' && req.method === 'GET') {
+    // work is cumulative, so every k-th sample still gives exact averages between them
+    const all = history.series(pool.totalWork, activeCount()), k = Math.ceil(all.length / 720);
+    const ss = all.filter((x, i) => i % k === 0 || i === all.length - 1);
+    return send(res, 200, { t: ss.map((x) => x[0]), work: ss.map((x) => x[1]), active: ss.map((x) => x[2]) });
+  }
+
   if (url.pathname === '/api/stats' && req.method === 'GET') {
-    const active = [...workers.values()].filter(isActive).length;
+    const activeByKind = {};
+    for (const w of workers.values()) if (isActive(w)) activeByKind[w.kind || 'cpu'] = (activeByKind[w.kind || 'cpu'] || 0) + 1;
+    const active = notePeak(Object.values(activeByKind).reduce((a, b) => a + b, 0));
     const st = pool.stats();
     if (st.solved && released()) st.solved.key = pool.solved.key;
     const p = currentPayout();
     return send(res, 200, {
-      ...st, puzzle: PUZZLE, activeWorkers: active, registeredWorkers: workers.size,
+      ...st, puzzle: PUZZLE, activeWorkers: active, registeredWorkers: workers.size, activeByKind,
+      peakWorkers: peak.active, peakAt: peak.at,
+      rate: history.rate(pool.totalWork), btcUsd,
       dpBits: DP_BITS, minDpBits: MIN_DP_BITS, uptimeSec: Math.round((Date.now() - pool.startedAt) / 1000),
       released: released(), payoutTxids: released() ? PAYOUT_TXIDS : [],
       ledgerHead: (({ lines, sha256 }) => ({ lines, sha256 }))(store.head()),
@@ -381,24 +551,22 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === '/api/leaderboard' && req.method === 'GET') {
-    // each worker's part of its address's payout if the key were found now (4/14 pot only)
-    const pay = new Map();
-    const p = currentPayout();
-    for (const o of p.outputs) for (const id of o.workers) {
-      const work = BigInt((pool.ledger.get(id) || { work: 0 }).work);
-      pay.set(id, { status: 'paid', sats: o.work ? Number(o.poolSats * work / o.work) : 0 });
-    }
-    for (const b of p.belowMinimum) for (const id of b.workers) pay.set(id, { status: 'below-minimum', sats: 0 });
-    for (const u of p.unpayable) pay.set(u.worker, { status: 'no-address', sats: 0 });
-    const rows = [...pool.ledger.entries()].map(([id, e]) => {
-      const w = workers.get(id) || {};
-      const py = pay.get(id) || { status: 'paid', sats: 0 };
-      return { id, name: publicName(id), kind: KINDS[w.kind] || '-', shares: e.work, dps: e.dps,
-        pct: pool.totalWork ? (100 * e.work / pool.totalWork) : 0, active: isActive(w),
-        payoutSats: py.sats, payStatus: py.status };
-    }).sort((a, b) => b.shares - a.shares).slice(0, 200);
+    // one row per contributor; payoutSats is its address's part of the 30% pool share if the key were found now
+    const rows = contributorGroups().slice(0, 200).map(publicRow);
     return send(res, 200, { workers: rows, totalWork: pool.totalWork, totalDPs: pool.totalDPs,
-      minPayoutSats: Number(MIN_PAYOUT_SATS) });
+      minPayoutSats: Number(MIN_PAYOUT_SATS), split: Object.fromEntries(Object.entries(SPLIT).map(([k, v]) => [k, Number(v)])) });
+  }
+
+  // "your total": everything credited to one payout address, from every browser, machine and visit.
+  // POST, so the address stays out of URLs and logs; anyone could add it up from the published
+  // credits list anyway, since that names each worker's address fingerprint.
+  if (url.pathname === '/api/address' && req.method === 'POST') {
+    const body = await readBody(req, 1024);
+    const info = addressInfo(String(body.address || ''));
+    if (!info) return send(res, 400, { error: 'not a Bitcoin address' });
+    const g = contributorGroups().find((c) => c.script === info.script);
+    return send(res, 200, g ? publicRow(g)
+      : { name: null, count: 0, shares: 0, dps: 0, pct: 0, active: false, rate: null, idleMin: null, payoutSats: 0, payStatus: 'paid' });
   }
 
   if (url.pathname === '/api/ledger' && req.method === 'GET') {
@@ -450,6 +618,22 @@ const server = http.createServer(async (req, res) => {
     if (f.startsWith(path.join(ROOT, 'src') + path.sep) && fs.existsSync(f)) return send(res, 200, fs.readFileSync(f), 'text/javascript');
   }
 
+  if (url.pathname === '/api/origin' && req.method === 'GET') return send(res, 200, { origin: originOf(req) });
+  if (INSTALL_FILES[url.pathname] && req.method === 'GET') {
+    const origin = originOf(req);
+    if (!origin) return send(res, 400, { error: 'unexpected Host header' });
+    let text;
+    try { text = fs.readFileSync(path.join(ROOT, INSTALL_FILES[url.pathname]), 'utf8'); } catch { return send(res, 404, { error: 'not found' }); }
+    text = url.pathname === '/compose.yaml'
+      ? text.replaceAll('${SERVER:?set SERVER in .env}', `\${SERVER:-${origin}}`)
+      : text.replaceAll('__POOL__', origin);
+    return send(res, 200, text, 'text/plain; charset=utf-8');
+  }
+  if (url.pathname === '/client.tar.gz' && req.method === 'GET') {
+    try { clientTgz ??= tarGz(clientFiles(ROOT)); } catch { return send(res, 404, { error: 'not found' }); }
+    return send(res, 200, clientTgz, 'application/gzip');
+  }
+
   const p = url.pathname === '/' ? '/index.html' : url.pathname;
   const file = path.join(WEB, path.normalize(p));
   if (file.startsWith(WEB + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()) {
@@ -466,4 +650,5 @@ server.headersTimeout = 66000;
 server.listen(PORT, () => {
   console.log(`coordinator: puzzle ${PUZZLE} (${bits} bits), protocol ${PROTOCOL}, DP ${MIN_DP_BITS}..${DP_BITS}, blind ${BLIND_BITS} bits`);
   console.log(`listening on http://localhost:${PORT}  data: ${DATA_DIR}  bank cap: ${Math.round(bankMaxBytes / 2 ** 20)} MB`);
+  for (const a of lanAddresses()) console.log(`other devices on this network: http://${a}:${PORT}`);
 });

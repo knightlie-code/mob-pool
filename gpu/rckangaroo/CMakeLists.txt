@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.17)
 
 # Must be set before project(), because this project compiles a .cu file.
-# kangaroo-pool fork: prefer CUDA 12.8 where it is installed, else let CMake
+# mobpool fork: prefer CUDA 12.8 where it is installed, else let CMake
 # find nvcc itself (PATH, CUDACXX, CUDA_PATH on Windows). Override with
 # -DCMAKE_CUDA_COMPILER=/path/to/nvcc.
 if(NOT DEFINED CMAKE_CUDA_COMPILER AND NOT DEFINED ENV{CUDACXX})
@@ -104,7 +104,7 @@ set_target_properties(${TARGET_NAME} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin"
 )
 
-# kangaroo-pool fork: the turbo kernels for RTX 40xx (sm_89) and RTX 50xx
+# mobpool fork: the turbo kernels for RTX 40xx (sm_89) and RTX 50xx
 # (sm_120) are prebuilt cubins loaded at run time from the binary's folder.
 add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different

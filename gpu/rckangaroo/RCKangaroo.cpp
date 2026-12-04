@@ -60,17 +60,17 @@ double gMax;
 bool gGenMode; //tames generation mode
 bool gIsOpsLimit;
 
-// kangaroo-pool fork: stream DPs to a pool coordinator instead of solving locally
+// mobpool fork: stream DPs to a pool coordinator instead of solving locally
 bool gPoolMode;
 u32 gPoolDP;            //output level; above 32 the full x is recomputed on CPU
 bool gPoolStdin;        //read "stop"/"save" commands from stdin (used by the bridge)
 char gStatePrefix[1000];
 u32 gStateSec;
 volatile bool gStopReq;
-volatile bool gBridgeLost; //kangaroo-pool fork: stdin closed without "stop": the bridge died
+volatile bool gBridgeLost; //mobpool fork: stdin closed without "stop": the bridge died
 volatile bool gSaveNow;
-bool gPoolInfo; //kangaroo-pool fork: print herd sizes and exit
-u32 gPoolDuty;  //kangaroo-pool fork: percent of the time each GPU computes (effort modes); it rests in between
+bool gPoolInfo; //mobpool fork: print herd sizes and exit
+u32 gPoolDuty;  //mobpool fork: percent of the time each GPU computes (effort modes); it rests in between
 EcPoint gPntWild;
 
 #pragma pack(push, 1)
@@ -179,7 +179,7 @@ void AddPointsToList(u32* data, int pnt_cnt, u32 KangCnt, u64 ops_cnt, int Jumpe
 	{
 		u32* p = data + (GPU_DP_SIZE / 4) * i;
 		int KangInd = p[10];
-		p[11] = (u32)KangInd | ((u32)JumperInd << 24); //kangaroo-pool fork: kangaroo and GPU, for replay checks and restarts
+		p[11] = (u32)KangInd | ((u32)JumperInd << 24); //mobpool fork: kangaroo and GPU, for replay checks and restarts
 		p[10] = (KangInd < KangCnt / 3) ? TAME : WILD;
 
 		//optional: restart kang after DP
@@ -432,7 +432,7 @@ bool SolvePoint(EcPoint PntToSolve, int Range, int DP, EcInt* pk_res)
 	return SolvePointRun(Range, DP, ops, dp_val, MaxTotalOps, pk_res);
 }
 
-//kangaroo-pool fork: the jump tables, unchanged from upstream but shared by
+//mobpool fork: the jump tables, unchanged from upstream but shared by
 //SolvePoint and PoolRun. Every pool client regenerates these exact tables
 //(src/rck.js), which is what puts all of them in one DP space.
 void PrepareJumps(int Range)
@@ -554,7 +554,7 @@ bool SolvePointRun(int Range, int DP, double ops, double dp_val, double MaxTotal
 }
 
 /////////////////////////////////////////////////////////////////////////////
-// kangaroo-pool fork: pool mode
+// mobpool fork: pool mode
 //
 // The GPUs walk exactly as upstream. Instead of a local DP table, every DP is
 // written to stdout as one line for the pool bridge (gpu/pool-bridge.js):
@@ -898,7 +898,7 @@ bool ParseCommandLine(int argc, char* argv[])
 			gMax = val;
 		}
 		else
-		if (strcmp(argument, "-pool") == 0) //kangaroo-pool fork options
+		if (strcmp(argument, "-pool") == 0) //mobpool fork options
 			gPoolMode = true;
 		else
 		if (strcmp(argument, "-pool-stdin") == 0)
@@ -1023,7 +1023,7 @@ int main(int argc, char* argv[])
 		printf("No supported GPUs detected, exit\r\n");
 		return 0;
 	}
-	if (gPoolInfo) //kangaroo-pool fork: herd size per GPU, so the bridge can fetch that many walks
+	if (gPoolInfo) //mobpool fork: herd size per GPU, so the bridge can fetch that many walks
 	{
 		for (int i = 0; i < GpuCnt; i++)
 			printf("INFO GPU %d kangaroos %d turbo %d\r\n", GpuKangs[i]->CudaIndex,
@@ -1064,7 +1064,7 @@ int main(int argc, char* argv[])
 		gStart.GetHexStr(sx);
 		printf("Offset: %s\r\n", sx);
 
-		if (gPoolMode) //kangaroo-pool fork
+		if (gPoolMode) //mobpool fork
 		{
 			setvbuf(stdout, NULL, _IOFBF, 1 << 20); //flushed every 10 ms by PoolRun
 			PoolRun(PntToSolve, gRange, gDP);

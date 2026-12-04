@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Puzzle 140 Kangaroo Pool</title>
+<title>mobpool · Puzzle #140</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -21,6 +21,7 @@
 @keyframes beat{50%{box-shadow:0 0 0 7px rgba(63,207,142,0)}}
 h1{font-size:clamp(36px,5.4vw,58px); font-weight:700; letter-spacing:-.025em; line-height:1}
 .lede{margin:0; color:var(--muted); font-size:15.5px; max-width:46ch}
+.lede a{color:var(--ink); text-underline-offset:3px}
 .lede strong{color:var(--ink); font-weight:600}
 .chips{display:flex; flex-wrap:wrap; gap:6px}
 .chip{font-size:12.5px; padding:5px 10px; border-radius:999px; background:var(--surface2);
@@ -130,6 +131,12 @@ input[type=range]::-moz-range-thumb{width:12px; height:12px; border-radius:50%; 
 .kv > div{background:var(--surface); padding:12px 14px; min-width:0; display:flex; flex-direction:column; justify-content:center}
 .kv .k{font-size:12px; color:var(--muted)}
 .kv .v{font-family:var(--display); font-size:21px; font-weight:600; margin-top:3px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+/* workers block in the Progress card: fills whatever height the row gives it */
+.crowd{flex:1 1 auto; display:flex; flex-direction:column; margin-top:4px}
+.crowd .kv{grid-template-columns:repeat(3,minmax(0,1fr)); margin:8px 0 0; min-height:96px}
+.crowd .kv .v{font-size:24px}
+.crowd .live-v{display:flex; align-items:center; gap:8px}
+.crowd .live-v::before{content:""; width:7px; height:7px; border-radius:50%; background:var(--good); box-shadow:0 0 0 3px rgba(63,207,142,.15)}
 
 /* table */
 .tablewrap{overflow-x:auto; margin:0 -20px -20px; padding:0 20px 8px}
@@ -150,19 +157,39 @@ td.rank{font-family:var(--mono); color:var(--faint); width:2.5em}
 .pill.on{color:var(--good); background:rgba(63,207,142,.1)}
 .pill.off{color:var(--muted); background:var(--surface2)}
 
+/* why #140 */
+.why{display:grid; grid-template-columns:minmax(0,7fr) minmax(0,5fr); gap:28px}
+.why.odds{grid-template-columns:1fr; gap:18px}
+@media (max-width:980px){ .why{grid-template-columns:1fr} }
+.why h4{font-size:14px; font-weight:600; margin-bottom:10px}
+.why p{font-size:13.5px; color:var(--muted); margin:0 0 12px; max-width:68ch}
+.why p strong{color:var(--ink); font-weight:600}
+.why .tw{overflow-x:auto}
+.why table{min-width:520px}
+.why th,.why td{white-space:nowrap}
+.why tr.us td{background:rgba(247,147,26,.06)}
+.why .out{flex:none; margin:4px 0 14px}
+.luck{position:relative; height:46px; margin:6px 0 4px}
+.luck .track{position:absolute; left:0; right:0; top:14px; height:6px; border-radius:99px; background:var(--surface2)}
+.luck .band{position:absolute; top:14px; height:6px; background:rgba(255,255,255,.16); border-radius:99px}
+.luck .tick{position:absolute; top:8px; width:2px; height:18px; margin-left:-1px; background:var(--muted)}
+.luck .hit{position:absolute; top:10px; width:14px; height:14px; margin-left:-7px; border-radius:50%;
+  background:var(--accent); box-shadow:0 0 0 4px rgba(247,147,26,.18)}
+.luck span{position:absolute; top:30px; font-size:11.5px; color:var(--faint); white-space:nowrap; transform:translateX(-50%)}
+
 footer{font-size:12.5px; color:var(--faint); margin-top:24px; max-width:76ch}
 </style>
 </head>
 <body>
 
 <header class="topbar"><div class="topbar-in">
-  <a class="brand" href="/" aria-label="Kangaroo Pool home">
+  <a class="brand" href="/" aria-label="mobpool home">
     <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke-width="2" stroke-linecap="round">
       <path d="M2 22c1.5-7 5.5-7 7 0c1-6 2.5-10 4-12.5" stroke="#f7931a"/>
       <path d="M24 22c-1.5-7-5.5-7-7 0c-1-6-2.5-10-4-12.5" stroke="#22c7dd"/>
       <circle cx="13" cy="8" r="2.6" fill="#e8eef6" stroke="none"/>
     </svg>
-    <span>Kangaroo Pool</span>
+    <span>mobpool</span>
   </a>
   <nav class="topnav">
     <a href="/" class="on">Pool</a>
@@ -178,7 +205,8 @@ footer{font-size:12.5px; color:var(--faint); margin-top:24px; max-width:76ch}
     <div class="status"><span class="dot" id="live-dot"></span><span id="live-word">Modelled scenario</span></div>
     <h1>Puzzle #140</h1>
     <p class="lede"><strong>14 BTC</strong> behind a public key that has been exposed since 2019.
-      One shared Pollard kangaroo search, open to GPU rigs and to any phone or laptop with a browser.</p>
+      One shared Pollard kangaroo search, open to GPU rigs and to any phone or laptop with a browser.
+      Until the pool is large it is a lottery ticket and nothing is guaranteed; <a href="#odds">pooling is what moves the odds</a>.</p>
     <div class="chips">
       <span class="chip">prize <strong>14 BTC</strong></span>
       <span class="chip">range <strong>2<sup>139</sup>–2<sup>140</sup></strong></span>
@@ -189,9 +217,9 @@ footer{font-size:12.5px; color:var(--faint); margin-top:24px; max-width:76ch}
       <a class="btn" href="/run.html">Run in your browser</a>
       <a class="btn ghost" href="/download.html">Download GPU client</a>
     </div>
+    <p class="cap" id="lan" hidden style="margin:0">Phones and other computers on your network: <a></a></p>
     <div class="banner">
-      <strong>Prototype.</strong> Pool figures are a modelled scenario: 418 GPU-equivalents, eight months in.
-      Every formula on the page is live and recomputes from the controls.
+      <strong>Demo.</strong> Modelled figures: 418 GPUs, eight months in.
     </div>
   </div>
   <figure class="map" style="margin:0">
@@ -201,7 +229,7 @@ footer{font-size:12.5px; color:var(--faint); margin-top:24px; max-width:76ch}
       <span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--wild);margin-right:6px"></i>wild herd</span>
       <span class="grow"><b class="num" id="m-rate" style="color:var(--ink);font-weight:500">44</b> DP/s accepted</span>
     </figcaption>
-    <p class="cap" style="margin:0">Distinguished points as they land. Each cell is 1/2048 of the x-coordinate space; a tame and a wild point on the same x is the solve.</p>
+    <p class="cap" style="margin:0" id="map-cap">Simulated until this page reaches the pool.</p>
   </figure>
 </section>
 
@@ -219,7 +247,7 @@ footer{font-size:12.5px; color:var(--faint); margin-top:24px; max-width:76ch}
   <div class="stat">
     <div class="k"><i style="background:var(--good)"></i>Probability solved</div>
     <div class="v" id="t-prob">1.16%</div>
-    <div class="s">1 − exp(−π/4 · (T/M)²)</div>
+    <div class="s">chance of a solve by now</div>
   </div>
   <div class="stat">
     <div class="k"><i style="background:var(--wild)"></i>Pooling advantage</div>
@@ -237,7 +265,6 @@ footer{font-size:12.5px; color:var(--faint); margin-top:24px; max-width:76ch}
 
   <section class="card c5">
     <div class="ch"><h3>Progress</h3></div>
-    <p class="desc">Two honest measures. Neither is a share of keyspace.</p>
     <div class="barrow">
       <div class="barhead"><span>Expected effort banked</span><b id="b1-val">12.18%</b></div>
       <div class="bar"><span id="b1" style="width:12.18%; background:var(--accent)"></span></div>
@@ -248,18 +275,19 @@ footer{font-size:12.5px; color:var(--faint); margin-top:24px; max-width:76ch}
       <div class="bar"><span id="b2" style="width:1.16%; background:var(--good)"></span></div>
       <div class="cap">Rises with the <em>square</em> of work done, so it accelerates.</div>
     </div>
-    <div class="note">
-      <strong>Why there is no "keyspace scanned" bar.</strong>
-      Kangaroo never tests a candidate key, so it can never rule one out. There is no eliminated
-      territory to shade in and nothing for another worker to skip. Progress is a collision
-      probability over recorded waypoints, <code>P = 1 − exp(−π/4 · (T/M)²)</code>. A brute-force pool
-      on #71 can show a territory bar; this one cannot, and drawing one would be a lie.
+    <div class="crowd">
+      <div class="barhead"><span>Workers</span><span class="cap" id="w-mix">active now: 251 GPU, 31 browser, 5 CPU</span></div>
+      <div class="kv">
+        <div><div class="k">Signed up</div><div class="v" id="w-total">342</div><div class="cap">ever joined</div></div>
+        <div><div class="k">Peak at once</div><div class="v" id="w-peak">318</div><div class="cap" id="w-peak-at">Nov 14</div></div>
+        <div><div class="k">Active now</div><div class="v live-v" id="w-now">287</div><div class="cap">past 90 sec</div></div>
+      </div>
     </div>
   </section>
 
   <section class="card c7">
     <div class="ch"><h3>When it lands</h3><span class="meta" id="dist-meta">years at 418 GPUs</span></div>
-    <p class="desc">Solve time is Rayleigh-distributed, not a countdown. The measured K = 1.243 sits almost exactly on √(π/2) = 1.2533, the signature of this distribution.</p>
+    <p class="desc">The chance the key is found by each date, at the current pool rate.</p>
     <div class="plot"><canvas id="c-dist" role="img" aria-label="Probability of solving over time with 10th, 50th and 90th percentile markers"></canvas></div>
     <div class="legend">
       <span><i style="background:var(--accent)"></i>cumulative probability</span>
@@ -270,49 +298,42 @@ footer{font-size:12.5px; color:var(--faint); margin-top:24px; max-width:76ch}
 
   <section class="card c7">
     <div class="ch"><h3>Model</h3><span class="meta">RTX 4090 at 14.5 GH/s</span></div>
-    <p class="desc">Drag the pool size. Everything recomputes from published rates: RCKangaroo at 14.5 GH/s per RTX 4090, K = 1.236 with DP overhead at effective DP 37.</p>
+    <p class="desc">A what-if calculator for #140: drag the pool size.</p>
     <div class="sliderow">
       <label for="gpus">GPUs</label>
       <input type="range" id="gpus" min="0" max="1000" value="491" aria-describedby="gpu-readout">
       <div class="readout" id="gpu-readout">418</div>
     </div>
     <div class="out">
-      <div><div class="k">Expected solve</div><div class="v" id="o-mean">5.4 <small>yr</small></div></div>
-      <div><div class="k">10% chance by</div><div class="v" id="o-p10">2.0 <small>yr</small></div></div>
-      <div><div class="k">90% chance by</div><div class="v" id="o-p90">9.2 <small>yr</small></div></div>
+      <div><div class="k">Expected solve</div><div class="v" id="o-mean">5.0 <small>yr</small></div></div>
+      <div><div class="k">10% chance by</div><div class="v" id="o-p10">1.8 <small>yr</small></div></div>
+      <div><div class="k">90% chance by</div><div class="v" id="o-p90">8.6 <small>yr</small></div></div>
       <div><div class="k">Pooling gain</div><div class="v" id="o-adv">20.4<small>×</small></div></div>
-      <div><div class="k">DP store at solve</div><div class="v" id="o-store">203 <small>GB</small></div></div>
-      <div><div class="k">Per GPU-year</div><div class="v" id="o-ev">$298</div></div>
+      <div><div class="k">DP store at solve</div><div class="v" id="o-store">189 <small>GB</small></div></div>
+      <div><div class="k">Per GPU-year</div><div class="v" id="o-ev">$335</div></div>
     </div>
     <div class="note">
-      Return per GPU-year does not move with pool size: a bigger pool buys speed, not yield.
-      Break-even against a 450 W card is <strong>7.6¢/kWh</strong>, or BTC at <strong>$88.6k</strong> on 12¢ power.
+      <span id="o-break">Break-even against a 450 W card is <strong>8.5¢/kWh</strong>, or BTC at <strong>$79.0k</strong> on 12¢ power.</span>
     </div>
   </section>
 
   <section class="card c5">
-    <div class="ch"><h3>Payout model</h3><span class="meta">14 BTC</span></div>
-    <p class="desc">There is no single finder: a solve is a coincidence between two recorded points, possibly submitted years apart by two different people. So "solver" has to be defined.</p>
-    <div class="seg" role="group" aria-label="Payout model">
-      <button id="sw-a" aria-pressed="true">8 / 4 / 2</button>
-      <button id="sw-b" aria-pressed="false">Share-weighted</button>
-    </div>
+    <div class="ch"><h3>Payout</h3><span class="meta">14 BTC</span></div>
+    <p class="desc">How the prize is split when the key is found.</p>
     <div class="splitbar" id="splitbar"></div>
     <div class="splitlegend" id="splitlegend"></div>
     <div class="note" id="splitnote"></div>
-    <div class="note">Paid per payout address, at least 0.0001 BTC each: a smaller share of the 4 BTC goes
-    to everyone else, by work. The 8 BTC cracker share has no minimum. The transaction fee comes out of the
-    owner's 2 BTC.</div>
+    <div class="note" id="splitrules"></div>
   </section>
 
   <section class="card c7">
-    <div class="ch"><h3>Pool rate</h3><span class="meta">last 30 days</span></div>
-    <p class="desc">Total jumps per second across all workers. Churn is invisible here by design: only the integral matters.</p>
-    <div class="plot"><canvas id="c-rate" role="img" aria-label="Pool jump rate over the last 30 days, rising from 3.1 to 6.1 terahashes per second"></canvas></div>
+    <div class="ch"><h3>Pool rate</h3><span class="meta" id="rate-meta">last 30 days</span></div>
+    <p class="desc">Total jumps per second across all workers, as credited from accepted points.</p>
+    <div class="plot"><canvas id="c-rate" role="img" aria-label="Pool jump rate over the last 30 days"></canvas></div>
     <div class="legend">
-      <span><i style="background:var(--accent)"></i>TH/s</span>
-      <span>peak <b class="num">6.42 TH/s</b></span>
-      <span>30-day mean <b class="num">4.71 TH/s</b></span>
+      <span><i style="background:var(--accent)"></i><span id="rate-unit">TH/s</span></span>
+      <span>peak <b class="num" id="rate-peak">6.42 TH/s</b></span>
+      <span><span id="rate-mean-k">30-day mean</span> <b class="num" id="rate-mean">4.71 TH/s</b></span>
     </div>
   </section>
 
@@ -328,13 +349,70 @@ footer{font-size:12.5px; color:var(--faint); margin-top:24px; max-width:76ch}
     <div class="barrow" style="margin:0">
       <div class="barhead"><span>Bank storage</span><b id="k-bytes" style="font-size:16px">41 MB</b></div>
       <div class="bar"><span id="k-bar" style="width:1%; background:var(--wild)"></span></div>
-      <div class="cap" id="k-cap">of a 4.0 GB cap; least-walked waiting walks are dropped first</div>
+      <div class="cap" id="k-cap">of a 4.0 GB cap</div>
+    </div>
+  </section>
+
+  <section class="card c12" id="odds" aria-labelledby="odds-h">
+    <div class="ch"><h3 id="odds-h">Odds, plainly</h3><span class="meta">chance of a solve within one year</span></div>
+    <p class="desc">Until a lot of people join, this is a lottery ticket. Nothing is guaranteed: the key may take many years, someone
+      outside the pool may find it first, and work here only pays if this pool finds the key. What pooling does is change the odds,
+      by a lot.</p>
+    <div class="why odds">
+      <div class="tw">
+        <table>
+          <thead><tr><th>RTX 4090s</th><th class="r">Expected wait, pooled</th><th class="r">Pooled</th><th class="r">Each searching alone</th><th class="r">Pooling makes it</th></tr></thead>
+          <tbody id="odds-rows"></tbody>
+        </table>
+      </div>
+      <div>
+        <h4>Why pooling helps this much</h4>
+        <p>A kangaroo search finds the key when two walks land on the same point. Searching alone, your walks can only meet your own,
+          so a thousand separate rigs are a thousand small tickets. Pooled, every walk can meet every other one, and the chance
+          of an early solve grows with the <strong>square</strong> of the pool: ten times the GPUs is about a hundred times the chance this year.</p>
+        <p>That is why a small pool is a long shot and a large one is a plan. The odds are still odds, with no date promised,
+          but each person who joins raises them for everyone.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card c12" aria-labelledby="why-h">
+    <div class="ch"><h3 id="why-h">Why #140</h3><span class="meta">GPU-years on an RTX 4090</span></div>
+    <p class="desc">Of the puzzles still open, #140 takes the least GPU work and pays the most for it.</p>
+    <div class="why">
+      <div>
+        <div class="tw">
+        <table>
+          <thead><tr><th>Puzzle</th><th class="r">Prize</th><th>Search</th><th class="r">Expected work</th><th class="r">BTC / 1k GPU-yr</th><th class="r">Status</th></tr></thead>
+          <tbody id="why-rows"></tbody>
+        </table>
+        </div>
+        <p style="margin-top:14px">Five puzzles had their public keys exposed in 2019 and are still open: #140 to #160. With the key public, a kangaroo
+          search needs about the square root of the range, so each step of five bits costs <strong>√32 ≈ 5.7×</strong> more work. #140 is the bottom step.</p>
+        <p>The lowest puzzle without an exposed key is #71. It can only be brute-forced, checking addresses one key at a time, which is slower per
+          step and pays half as much. Its solver also has to spend the coins, which publishes a 71-bit public key that a kangaroo breaks in minutes,
+          so the claim can be raced. #140's key is already public and nothing about spending it gives the coins away.</p>
+      </div>
+      <div>
+        <h4>How #135 went</h4>
+        <p id="why-135">#135, the step below this one, held 13.5 BTC behind a key exposed in the same 2019 batch as #140. It was found on
+          <strong>2026-07-28</strong>; its solver says it took about five months on roughly 200 GPUs.</p>
+        <div class="out">
+          <div><div class="k">Work it used</div><div class="v" id="w-frac">22<small>%</small></div></div>
+          <div><div class="k">Odds that early</div><div class="v" id="w-odds">1 in 26</div></div>
+          <div><div class="k">Same rig on #140</div><div class="v" id="w-140">10 <small>yr</small></div></div>
+        </div>
+        <div class="luck" id="luck" role="img" aria-label="Where the #135 solve landed against the expected work"></div>
+        <p class="cap" style="margin:0 0 12px">Work as a share of the expected amount. The grey band is where 80% of solves land.</p>
+        <p>So #135 came in lucky: a search like that finishes so early about <span id="w-oddsb">1 time in 26</span>. #140 at the same pace is
+          <span id="w-140b">10 years</span>, which is why it needs a crowd. If those GPUs ran faster than 14.5 GH/s, the run used more of its expected work and the luck was smaller.</p>
+      </div>
     </div>
   </section>
 
   <section class="card c12">
     <div class="ch"><h3>Contributors</h3><span class="meta" id="lb-meta">top 8</span></div>
-    <p class="desc">Work is the jumps behind every accepted distinguished point; each point is recomputed from its distance before it counts. "If solved now" is each worker's part of the 4 BTC pot; under 0.0001 BTC per address it goes to the rest.</p>
+    <p class="desc">One row per payout address, however many browsers and machines add to it. Work is the jumps behind each accepted point. "If solved now" is that address's part of the 4.2 BTC pool share; under 0.0001 BTC it goes to the rest.</p>
     <div class="tablewrap">
     <table>
       <thead><tr>
@@ -359,12 +437,15 @@ footer{font-size:12.5px; color:var(--faint); margin-top:24px; max-width:76ch}
 <script>
 // ---- model constants, all from published figures ----
 const GH = 14.5e9;                 // RCKangaroo turbo kernel, RTX 4090
-const K  = 1.236;                  // measured K including DP overhead at DP 37
-const M  = K * Math.pow(2, 69.5);  // expected jumps to solve #140
+const K  = 1.15;                   // RCKangaroo SOTA: expected jumps = K * sqrt(range)
+// expected jumps to solve #140, as the coordinator counts it (coordinator/pool.js expectedWork):
+// the 2^139 range widened by the 2^131 blinding offset
+const M  = K * Math.sqrt(Math.pow(2, 139) + Math.pow(2, 131));
 const YR = 3.1557e7;
 const DP_EFF = Math.pow(2, 37);
-const BTC = 55865;
-const PARTICIPANT = 0.86;          // share left after the 14% operator cut
+let BTC = 55865;                   // USD per BTC; a live pool sends today's price (null: none, so no dollar figures)
+const usd = (btc) => BTC ? '$' + Math.round(btc * BTC).toLocaleString('en-US') : '';
+const PARTICIPANT = 0.9;           // share left after the 10% owner cut
 const ELAPSED_YR = 0.657;          // scenario: eight months in
 const BASE_GPUS = 418;
 
@@ -398,11 +479,78 @@ function updateModel() {
   $('o-p90').innerHTML  = yr(mean * Q90);
   $('o-adv').innerHTML  = fmt(Math.sqrt(n), 1) + '<small>×</small>';
   $('o-store').innerHTML = fmt(gpuYears * 89.9e6 / 1e9, 0) + ' <small>GB</small>';
-  $('o-ev').textContent = '$' + Math.round(14 * PARTICIPANT / gpuYears * BTC).toLocaleString('en-US');
-  $('dist-meta').textContent = 'years at ' + n.toLocaleString('en-US') + ' GPUs';
-  drawDist(n);
+  const btcPerYear = 14 * PARTICIPANT / gpuYears;   // expected BTC per RTX 4090-year of work
+  $('o-ev').textContent = BTC ? usd(btcPerYear) : fmt(btcPerYear, 4) + ' BTC';
+  const kwh = 0.45 * 8766;                          // a 450 W card for a year
+  $('o-break').innerHTML = BTC
+    ? `Break-even against a 450 W card is <strong>${fmt(btcPerYear * BTC / kwh * 100, 1)}¢/kWh</strong>, or BTC at ` +
+      `<strong>$${fmt(0.12 * kwh / btcPerYear / 1000, 1)}k</strong> on 12¢ power (BTC now $${BTC.toLocaleString('en-US')}).`
+    : `Break-even on 12¢ power is BTC at <strong>$${fmt(0.12 * 0.45 * 8766 / btcPerYear / 1000, 1)}k</strong>.`;
+  if (!liveDist) {   // a live pool's own forecast replaces the scenario chart
+    $('dist-meta').textContent = 'years at ' + n.toLocaleString('en-US') + ' GPUs';
+    drawDist(n);
+  }
 }
 slider.addEventListener('input', updateModel);
+
+// ---- odds, plainly: one year's chance, pooled against the same GPUs searching apart ----
+const pYear = gpus => -Math.expm1(-Math.PI / 4 * Math.pow(gpus * GH * YR / M, 2));   // 4090-equivalents
+const pApart = gpuList => -Math.expm1(gpuList.reduce((a, g) => a + Math.log1p(-pYear(g)), 0));
+const chance = p => p >= 0.9999 ? '>99.99%' : p >= 0.01 ? fmt(p * 100, p >= 0.1 ? 0 : 1) + '%'
+  : '1 in ' + (1 / p < 1e6 ? Math.round(1 / p).toLocaleString('en-US') : fmt(1 / p / 1e6, 1) + ' million');
+function oddsRow(label, gpuList, cls) {
+  const total = gpuList.reduce((a, b) => a + b, 0);
+  const pool = pYear(total), apart = pApart(gpuList);
+  const wait = M / (Math.max(total, 1e-9) * GH * YR);
+  const yr = v => v >= 1 ? fmt(v, v < 10 ? 1 : 0) + ' yr' : fmt(v * 12, 1) + ' mo';
+  return `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td><td class="r n">${total ? yr(wait) : '—'}</td>` +
+    `<td class="r n">${total ? chance(pool) : '—'}</td><td class="r n">${total ? chance(apart) : '—'}</td>` +
+    `<td class="r n">${!total || !apart ? '—' : gpuList.length < 2 ? 'same' : fmt(pool / apart, pool / apart < 10 ? 1 : 0) + '× likelier'}</td></tr>`;
+}
+const ODDS_ROWS = [1, 100, 1000, 5000].map(n => oddsRow(n.toLocaleString('en-US'), Array(n).fill(1)));
+$('odds-rows').innerHTML = ODDS_ROWS.join('');
+// the live pool adds a row of its own, from each contributor's current rate
+function oddsLive(workers) {
+  const g = workers.filter(w => w.active && w.rate > 0).map(w => w.rate / GH);
+  const row = g.length ? oddsRow('this pool now', g, 'us')
+    : '<tr class="us"><td>this pool now</td><td class="r" colspan="4" style="color:var(--muted)">nobody is searching right now</td></tr>';
+  $('odds-rows').innerHTML = ODDS_ROWS.join('') + row;
+}
+
+// ---- why #140: the open puzzles side by side, and #135 as a check on the model ----
+(function why() {
+  const BF = 6e9;      // brute-force key checks per second on a 4090, roughly: EC multiply plus two hashes per key
+  const kang = bits => K * Math.pow(2, (bits - 1) / 2) / (GH * YR);   // GPU-years for a key in [2^(bits-1), 2^bits)
+  const rows = [
+    {n: 135, btc: 13.5, how: 'kangaroo',    yr: kang(135), st: ['off', 'solved']},
+    {n: 140, btc: 14,   how: 'kangaroo',    yr: M / (GH * YR), st: ['on', 'this pool'], us: true},
+    {n: 145, btc: 14.5, how: 'kangaroo',    yr: kang(145), st: ['off', 'open']},
+    {n: 150, btc: 15,   how: 'kangaroo',    yr: kang(150), st: ['off', 'open']},
+    {n: 71,  btc: 7.1,  how: 'brute force', yr: Math.pow(2, 69) / (BF * YR), st: ['off', 'open'], approx: true},
+  ];
+  const gy = v => (v < 1e4 ? fmt(v, 0) : fmt(v / 1e3, 0) + 'k');
+  $('why-rows').innerHTML = rows.map(r => `<tr${r.us ? ' class="us"' : ''}>` +
+    `<td>#${r.n}</td><td class="r n">${r.btc} BTC</td><td>${r.how}</td>` +
+    `<td class="r n">${r.approx ? '~' : ''}${gy(r.yr)} GPU-yr</td>` +
+    `<td class="r n">${fmt(r.btc / r.yr * 1000, r.btc / r.yr * 1000 < 1 ? 2 : 1)}</td>` +
+    `<td class="r"><span class="pill ${r.st[0]}">${r.st[1]}</span></td></tr>`).join('');
+
+  const r = 200 * GH * (5 / 12) * YR / (K * Math.pow(2, 67));   // share of the expected work the #135 run used
+  const odds = Math.round(1 / (1 - Math.exp(-Math.PI / 4 * r * r)));
+  const yrs140 = fmt(kang(140) / 200, 0);
+  $('w-frac').innerHTML = Math.round(r * 100) + '<small>%</small>';
+  $('w-odds').textContent = '1 in ' + odds;
+  $('w-oddsb').textContent = '1 time in ' + odds;
+  $('w-140').innerHTML = yrs140 + ' <small>yr</small>';
+  $('w-140b').textContent = yrs140 + ' years';
+
+  const MAX = 2.5, at = v => (Math.min(v, MAX) / MAX * 100) + '%';
+  $('luck').innerHTML =
+    `<div class="track"></div><div class="band" style="left:${at(Q10)}; width:calc(${at(Q90)} - ${at(Q10)})"></div>` +
+    `<div class="tick" style="left:${at(1)}"></div><div class="hit" style="left:${at(r)}" title="#135"></div>` +
+    `<span style="left:${at(r)}">#135</span>` +
+    `<span style="left:${at(1)}">expected</span><span style="left:${at(2)}">2×</span>`;
+})();
 
 // ---- scenario figures for the tiles, replaced by live() when the coordinator answers ----
 (function tiles() {
@@ -488,8 +636,9 @@ function drawDist(n) {
   }
 }
 
-// ---- pool rate chart ----
+// ---- pool rate chart (the scenario; drawRateLive draws a live pool's own) ----
 function drawRate() {
+  if (rateHist) return drawRateLive();
   const {g, w, h} = setup($('c-rate'));
   const L = 40, R = 10, Tp = 22, B = 22;
   // deterministic pseudo-history: steady growth with weekday dips
@@ -532,8 +681,147 @@ function drawRate() {
   g.fillText(fmt(d[d.length - 1], 2) + ' TH/s', lx - 10, ly - 8);
 }
 
+// ---- live charts: the pool's own rate history and forecast ----
+// years, compactly: 12 min, 5.5 h, 9.0 d, 7.5 mo, 5.4 y, 540M y (million years), 1.2e17 y
+const yrs = (v) => v < 1 / 8766 ? Math.max(1, Math.round(v * 525960)) + ' min' : v < 2 / 365.25 ? fmt(v * 8766, 1) + ' h'
+  : v < 1 / 6 ? fmt(v * 365.25, 1) + ' d' : v < 1 ? fmt(v * 12, 1) + ' mo' : v < 1e3 ? fmt(v, v < 10 ? 1 : 0) + ' y'
+  : v < 1e15 ? new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(v) + ' y'
+  : v.toExponential(1) + ' y';
+const rateText = (r) => { const [n, u] = si(r).split(' '); return `${n} ${u || ''}H/s`; };
+function chartNote(g, w, h, text) {
+  g.font = FONT; g.fillStyle = css('--muted'); g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, w / 2, h / 2);
+}
+
+let liveDist = null;   // { rate, work, expected }: the live pool's rate (jumps/s), credited work, and the work a solve averages
+function drawDistLive() {
+  const {g, w, h} = setup($('c-dist'));
+  const {rate, work, expected, solved} = liveDist;
+  if (solved) { $('dist-meta').textContent = ''; chartNote(g, w, h, 'Solved: this pool found the key.'); return; }
+  $('dist-meta').textContent = rate ? `from now, at this pool's ${rateText(rate)}` : 'from now';
+  if (!rate) { chartNote(g, w, h, 'No work in progress right now: the forecast needs a pool rate.'); return; }
+  const L = 46, R = 10, Tp = 22, B = 22;
+  // work at which P reaches p, and the years from now until this pool gets there
+  const Wp = (p) => expected * Math.sqrt(-4 / Math.PI * Math.log(1 - p));
+  const tAt = (p) => (Wp(p) - work) / rate / YR;
+  const xmax = Math.max(tAt(0.9) * 1.25, 1 / 525960);   // at least a minute
+  const P = (t) => pSolved((work + rate * t * YR) / expected);
+  const X = v => L + (v / xmax) * (w - L - R);
+  const Y = p => Tp + (1 - p) * (h - Tp - B);
+  const accent = css('--accent'), line = css('--line'), muted = css('--muted');
+  $('c-dist').setAttribute('aria-label', `Probability this pool has solved the key, by years from now at its current rate; ` +
+    `half the time by ${yrs(Math.max(0, tAt(0.5)))} from now`);
+
+  g.font = FONT; g.lineWidth = 1;
+  for (let p = 0; p <= 1.001; p += 0.25) {
+    g.strokeStyle = line; g.beginPath(); g.moveTo(L, Y(p)); g.lineTo(w - R, Y(p)); g.stroke();
+    g.fillStyle = muted; g.textAlign = 'right'; g.textBaseline = 'middle';
+    g.fillText(Math.round(p * 100) + '%', L - 8, Y(p));
+  }
+  const step = niceStep(xmax, 5);
+  g.textAlign = 'center'; g.textBaseline = 'top'; g.fillStyle = css('--faint');
+  for (let v = step; v <= xmax + 1e-9 * xmax; v += step) g.fillText(yrs(v), X(v), h - B + 7);
+
+  const grd = g.createLinearGradient(0, Tp, 0, h - B);
+  grd.addColorStop(0, accent + '40'); grd.addColorStop(1, accent + '00');
+  const curve = () => { for (let i = 0; i <= 260; i++) { const t = xmax * i / 260;
+    i ? g.lineTo(X(t), Y(P(t))) : g.moveTo(X(t), Y(P(t))); } };
+  g.beginPath(); curve(); g.lineTo(X(xmax), Y(0)); g.lineTo(X(0), Y(0)); g.closePath();
+  g.fillStyle = grd; g.fill();
+  g.beginPath(); curve(); g.strokeStyle = accent; g.lineWidth = 2; g.stroke();
+
+  [[0.1, 'P10'], [0.5, 'P50'], [0.9, 'P90']].forEach(([p, lb]) => {
+    const t = tAt(p);
+    if (t <= 0) return;   // already past it
+    g.setLineDash([3, 3]); g.lineWidth = 1; g.strokeStyle = muted;
+    g.beginPath(); g.moveTo(X(t), Y(p)); g.lineTo(X(t), h - B); g.stroke(); g.setLineDash([]);
+    g.fillStyle = css('--ink'); g.beginPath(); g.arc(X(t), Y(p), 3, 0, 7); g.fill();
+    g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillStyle = muted;
+    g.fillText(lb + ' ' + yrs(t), X(t) - 8, Y(p) - 2);
+  });
+
+  const px = X(0), py = Y(P(0));
+  g.strokeStyle = css('--good'); g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(px, Tp - 8); g.lineTo(px, h - B); g.stroke();
+  g.fillStyle = css('--good'); g.beginPath(); g.arc(px, py, 4, 0, 7); g.fill();
+  g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('now', px + 6, Tp - 6);
+}
+
+let rateHist = null;   // { t: [ms], work: [jumps] } from /api/history
+// credited work at time x, read off the samples
+function workAt(x) {
+  const {t, work} = rateHist;
+  let i = 1;
+  while (i < t.length - 1 && t[i] < x) i++;
+  const a = i - 1, f = t[i] > t[a] ? Math.min(1, Math.max(0, (x - t[a]) / (t[i] - t[a]))) : 1;
+  return work[a] + (work[i] - work[a]) * f;
+}
+function drawRateLive() {
+  const {g, w, h} = setup($('c-rate'));
+  const {t} = rateHist;
+  const t0 = t[0], t1 = t[t.length - 1], span = t1 - t0;
+  const ago = (ms) => ms >= 2 * 86400e3 ? Math.round(ms / 86400e3) + 'd' : ms >= 2 * 3600e3 ? Math.round(ms / 3600e3) + 'h'
+    : Math.max(1, Math.round(ms / 60e3)) + ' min';
+  $('rate-meta').textContent = span > 29 * 86400e3 ? 'last 30 days' : `last ${ago(span)}`;
+  if (t.length < 2 || span < 3 * 60e3) {
+    chartNote(g, w, h, 'Measuring: the line starts a few minutes after the pool does.');
+    $('rate-peak').textContent = $('rate-mean').textContent = '—';
+    $('rate-unit').textContent = 'H/s'; $('rate-mean-k').textContent = 'mean';
+    return;
+  }
+  // average rate in up to 90 equal slices of the span
+  const nb = Math.min(90, t.length - 1), d = [];
+  for (let b = 0; b < nb; b++) {
+    const a = t0 + span * b / nb, z = t0 + span * (b + 1) / nb;
+    d.push(Math.max(0, (workAt(z) - workAt(a)) / ((z - a) / 1000)));
+  }
+  const peak = Math.max(...d), mean = (rateHist.work[t.length - 1] - rateHist.work[0]) / (span / 1000);
+  const [, unit] = si(Math.max(peak, 1)).split(' ');
+  const div = 1000 ** ['', 'K', 'M', 'G', 'T', 'P', 'E', 'Z', 'Y'].indexOf(unit || '');
+  $('rate-unit').textContent = `${unit || ''}H/s`;
+  $('rate-peak').textContent = rateText(peak);
+  $('rate-mean').textContent = rateText(mean);
+  $('rate-mean-k').textContent = span > 29 * 86400e3 ? '30-day mean' : 'mean';
+  $('c-rate').setAttribute('aria-label', `Pool jump rate ${$('rate-meta').textContent}: now ${rateText(d[d.length - 1])}, peak ${rateText(peak)}`);
+
+  const L = 40, R = 10, Tp = 22, B = 22;
+  const hi = Math.max(niceStep(peak / div * 1.15, 4) * 4, 1e-9);
+  const X = i => L + i / Math.max(1, d.length - 1) * (w - L - R);
+  const Y = y => Tp + (1 - y / div / hi) * (h - Tp - B);
+  const accent = css('--accent');
+  g.font = FONT; g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) {
+    const y = hi * k / 4;
+    g.strokeStyle = css('--line'); g.beginPath(); g.moveTo(L, Y(y * div)); g.lineTo(w - R, Y(y * div)); g.stroke();
+    g.fillStyle = css('--muted'); g.textAlign = 'right'; g.textBaseline = 'middle';
+    g.fillText(+y.toPrecision(3) + '', L - 8, Y(y * div));
+  }
+  g.fillStyle = css('--faint'); g.textBaseline = 'top';
+  [[0, ago(span) + ' ago'], [(d.length - 1) / 2, ago(span / 2) + ' ago'], [d.length - 1, 'now']].forEach(([i, txt], k) => {
+    g.textAlign = k === 0 ? 'left' : k === 2 ? 'right' : 'center'; g.fillText(txt, X(i), h - B + 7); });
+
+  const grd = g.createLinearGradient(0, Tp, 0, h - B);
+  grd.addColorStop(0, accent + '40'); grd.addColorStop(1, accent + '00');
+  g.beginPath(); g.moveTo(X(0), Y(0));
+  d.forEach((y, i) => g.lineTo(X(i), Y(y)));
+  g.lineTo(X(d.length - 1), Y(0)); g.closePath();
+  g.fillStyle = grd; g.fill();
+  g.beginPath();
+  d.forEach((y, i) => i ? g.lineTo(X(i), Y(y)) : g.moveTo(X(i), Y(y)));
+  g.strokeStyle = accent; g.lineWidth = 2; g.stroke();
+
+  const lx = X(d.length - 1), ly = Y(d[d.length - 1]);
+  g.fillStyle = accent + '33'; g.beginPath(); g.arc(lx, ly, 8, 0, 7); g.fill();
+  g.fillStyle = accent; g.beginPath(); g.arc(lx, ly, 4, 0, 7); g.fill();
+  g.fillStyle = css('--ink'); g.textAlign = 'right'; g.textBaseline = 'bottom';
+  g.fillText(rateText(d[d.length - 1]), lx - 10, ly - 8);
+}
+
 // ---- DP arrival map: 64 × 32 cells, empty cells drawn as a faint lattice ----
-const COLS = 64, ROWS = 32;
+// Live: the cells of the last MAP_SHOW points the pool accepted (GET /api/map), newest brightest,
+// fresh arrivals flashing as they come in. Until the pool answers, simulated arrivals.
+const COLS = 64, ROWS = 32, MAP_SHOW = 400;
+const feed = { live: false, seq: 0, order: [], kind: new Uint8Array(COLS * ROWS), queue: [] };
 let mapState = null;
 function mapGrid(g, w, h) {
   g.fillStyle = '#0b1119'; g.fillRect(0, 0, w, h);
@@ -542,23 +830,35 @@ function mapGrid(g, w, h) {
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++)
     g.fillRect(c * cw + cw / 2 - 0.75, r * ch + ch / 2 - 0.75, 1.5, 1.5);
 }
-function drawMap() {
-  if (!mapState) {
-    const {g, w, h} = setup($('c-map'));
-    mapState = {g, w, h, cells: new Float32Array(COLS * ROWS), kind: new Uint8Array(COLS * ROWS),
-      tame: css('--tame'), wild: css('--wild')};
+// resting brightness of each cell: older points dimmer, cells outside the last MAP_SHOW dark
+function mapFloors() {
+  const f = new Float32Array(COLS * ROWS), n = feed.order.length;
+  feed.order.forEach((idx, i) => { f[idx] = Math.max(f[idx], 0.18 + 0.57 * (i + 1) / n); });
+  return f;
+}
+function mapLand(idx, type) {
+  feed.kind[idx] = type;
+  feed.order.push(idx);
+  if (feed.order.length > MAP_SHOW) feed.order.shift();
+}
+function mapInit() {
+  const {g, w, h} = setup($('c-map'));
+  mapState = {g, w, h, cells: new Float32Array(COLS * ROWS), kind: feed.kind, floor: null,
+    tame: css('--tame'), wild: css('--wild')};
+  if (feed.live) {
+    mapState.floor = mapFloors();
+    mapState.cells.set(mapState.floor);
+  } else {
     // start from a settled picture rather than an empty lattice
     for (let i = 0; i < 260; i++) {
       const idx = (Math.random() * mapState.cells.length) | 0;
-      mapState.cells[idx] = 0.1 + Math.random() * 0.75; mapState.kind[idx] = Math.random() < 0.34 ? 0 : 1;
+      mapState.cells[idx] = 0.1 + Math.random() * 0.75; feed.kind[idx] = Math.random() < 0.34 ? 0 : 1;
     }
   }
+}
+function mapPaint() {
   const {g, w, h, cells, kind, tame, wild} = mapState;
   const cw = w / COLS, ch = h / ROWS, pad = Math.max(0.8, cw * 0.12);
-  for (let i = 0; i < 3; i++) {
-    const idx = (Math.random() * cells.length) | 0;
-    cells[idx] = 1; kind[idx] = Math.random() < 0.34 ? 0 : 1;
-  }
   mapGrid(g, w, h);
   for (let i = 0; i < cells.length; i++) {
     const a = cells[i];
@@ -571,12 +871,41 @@ function drawMap() {
       g.globalAlpha = (a - 0.9) * 8; g.fillStyle = '#ffffff';
       g.fillRect(c * cw + cw * 0.35, r * ch + ch * 0.35, cw * 0.3, ch * 0.3);
     }
-    cells[i] = a * 0.985;
   }
   g.globalAlpha = 1;
+}
+function drawMap() {
+  if (!mapState) mapInit();
+  const {cells} = mapState;
+  if (feed.live) {
+    // points that came in since the last poll land a few per frame, not all at once
+    if (feed.queue.length) {
+      for (let k = Math.ceil(feed.queue.length / 90); k > 0 && feed.queue.length; k--) {
+        const [idx, type] = feed.queue.shift();
+        mapLand(idx, type);
+        cells[idx] = 1;
+      }
+      mapState.floor = mapFloors();
+    }
+    const floor = mapState.floor || mapFloors();
+    for (let i = 0; i < cells.length; i++) if (cells[i] > floor[i]) cells[i] = Math.max(floor[i], cells[i] * 0.985);
+  } else {
+    for (let i = 0; i < 3; i++) {
+      const idx = (Math.random() * cells.length) | 0;
+      cells[idx] = 1; feed.kind[idx] = Math.random() < 0.34 ? 0 : 1;
+    }
+    for (let i = 0; i < cells.length; i++) cells[i] *= 0.985;
+  }
+  mapPaint();
   mapState.raf = requestAnimationFrame(drawMap);
 }
 function drawMapStatic() {
+  if (feed.live) {   // reduced motion: the same picture, no flashes
+    while (feed.queue.length) mapLand(...feed.queue.shift());
+    mapInit();
+    mapPaint();
+    return;
+  }
   const {g, w, h} = setup($('c-map'));
   mapGrid(g, w, h);
   const cw = w / COLS, ch = h / ROWS, pad = Math.max(0.8, cw * 0.12);
@@ -590,50 +919,83 @@ function drawMapStatic() {
   }
   g.globalAlpha = 1;
 }
-
-// ---- payout model ----
-// 14 BTC prize. The two colliding submitters split 8, 4 is paid to every
-// contributor pro-rata by credited work, and the owner takes 2.
-const MODELS = {
-  a: [['Cracker', 'split between the two colliding submitters', 8/14*100, 'var(--tame)'],
-      ['Pool', 'every contributor, by credited work', 4/14*100, 'var(--wild)'],
-      ['Owner', 'runs the coordinator', 2/14*100, 'var(--owner)']],
-  b: [['Cracker bonus', 'the two colliding submitters', 20, 'var(--tame)'],
-      ['Pool', 'every contributor, by credited work', 66, 'var(--wild)'],
-      ['Owner', 'runs the coordinator', 14, 'var(--owner)']]
-};
-function drawSplit(key) {
-  const parts = MODELS[key];
-  $('splitbar').innerHTML = parts.map(p =>
-    `<div style="flex:${p[2]}; background:${p[3]}" title="${p[0]} ${fmt(p[2], 1)}%">${Math.round(p[2])}%</div>`).join('');
-  $('splitlegend').innerHTML = parts.map(p => {
-    const btc = 14 * p[2] / 100;
-    return `<div><i style="background:${p[3]}"></i><span><strong>${p[0]}</strong> <span class="muted">${p[1]}</span></span>
-      <b>${fmt(btc, 2)} BTC<span>$${Math.round(btc * BTC).toLocaleString('en-US')}</span></b></div>`;
-  }).join('');
-  $('splitnote').innerHTML = `At 418 GPUs the contributor pool divides across 274 GPU-years of work, so a
-    steady single-GPU contributor earns roughly
-    <strong>$${Math.round(14 * (key === 'a' ? 4/14 : 0.66) * BTC / (M / (GH * YR))).toLocaleString('en-US')}</strong>
-    per GPU-year from the share pot, plus a lottery claim on the bonus.`;
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// one poll of the pool's map feed, from live()
+async function mapPoll() {
+  let m;
+  try {
+    const r = await fetch('/api/map?since=' + feed.seq);
+    if (!r.ok) return;
+    m = await r.json();
+  } catch { return; }
+  const pts = m.cells.map((c, i) => [c, m.types[i]]);
+  if (!feed.live || m.full) {
+    // first answer, or the pool restarted: show its latest points at rest
+    const first = !feed.live;
+    feed.live = true;
+    feed.order = []; feed.queue = []; feed.kind.fill(0);
+    for (const [idx, type] of pts) mapLand(idx, type);
+    $('map-cap').textContent = `The last ${MAP_SHOW} points this pool accepted, newest brightest. ` +
+      `A tame and a wild point on the same spot is the solve.`;
+    if (first || !mapState) {
+      if (mapState && mapState.raf) cancelAnimationFrame(mapState.raf);
+      mapState = null;
+      if (reducedMotion()) drawMapStatic(); else requestAnimationFrame(drawMap);
+    } else {
+      mapState.floor = mapFloors();
+    }
+  } else {
+    feed.queue.push(...pts);
+    if (feed.queue.length > MAP_SHOW) feed.queue.splice(0, feed.queue.length - MAP_SHOW);
+    if (reducedMotion()) drawMapStatic();
+  }
+  feed.seq = m.seq;
 }
-['a', 'b'].forEach(k => $('sw-' + k).addEventListener('click', () => {
-  $('sw-a').setAttribute('aria-pressed', String(k === 'a'));
-  $('sw-b').setAttribute('aria-pressed', String(k === 'b'));
-  drawSplit(k);
-}));
+
+// ---- payout ----
+// 14 BTC prize: the two colliding submitters (the cracker) share 60%, every contributor gets
+// 30% by credited work, and the owner 10%. coordinator/payout.js holds the real rules; a live
+// pool sends its split with /api/leaderboard and the card redraws from that.
+const SPLIT = { cracker: 6, pool: 3, operator: 1, of: 10 };
+function drawSplit(sp) {
+  const parts = [['Cracker', 'split between the two colliding submitters', sp.cracker / sp.of, 'var(--tame)'],
+                 ['Pool', 'every contributor, by credited work', sp.pool / sp.of, 'var(--wild)'],
+                 ['Owner', 'runs the coordinator, pays the transaction fee', sp.operator / sp.of, 'var(--owner)']];
+  const btc = (f) => fmt(14 * f, 1).replace(/\.0$/, '');
+  $('splitbar').innerHTML = parts.map(p =>
+    `<div style="flex:${p[2]}; background:${p[3]}" title="${p[0]} ${Math.round(p[2] * 100)}%">${Math.round(p[2] * 100)}%</div>`).join('');
+  $('splitlegend').innerHTML = parts.map(p =>
+    `<div><i style="background:${p[3]}"></i><span><strong>${p[0]}</strong> <span class="muted">${p[1]}</span></span>
+      <b>${fmt(14 * p[2], 2)} BTC${BTC ? `<span>${usd(14 * p[2])}</span>` : ''}</b></div>`).join('');
+  const gy = M / (GH * YR), perYear = 14 * sp.pool / sp.of / gy;
+  $('splitnote').innerHTML = `Each RTX 4090-year of work earns about
+    <strong>${fmt(perYear, 5)} BTC</strong>${BTC ? ` (${usd(perYear)})` : ''} of the pool share, plus a chance
+    at the cracker share.`;
+  $('splitrules').innerHTML = `Paid per payout address, at least 0.0001 BTC each: a smaller share of the
+    ${btc(sp.pool / sp.of)} BTC goes to everyone else, by work. The ${btc(sp.cracker / sp.of)} BTC cracker share
+    has no minimum.`;
+}
 
 // ---- leaderboard ----
 // made-up contributors for the offline demo, named the way the pool names real ones (src/names.js)
 const WORKERS = [
-  ['steady-numbat-b04e',   'GPU', 154.4, 24.1, 1],
-  ['swift-quokka-71c2',    'GPU', 87.0,  13.6, 1],
-  ['jolly-bilby-4f29',     'GPU', 58.0,  9.1,  1],
-  ['quiet-wombat-09d3',    'GPU', 57.9,  8.3,  1],
-  ['dusty-galah-e815',     'GPU', 21.2,  4.4,  1],
-  ['keen-echidna-3a60',    'GPU', 14.5,  2.6,  1],
-  ['misty-quoll-c7b1',     'GPU', 19.4,  2.2,  0],
-  ['plucky-dingo-52fe',    'CPU', 1.4,   0.4,  1]
+  ['steady-numbat-b04e',   'GPU · 10x RTX 4090',       154.4, 24.1, 1],
+  ['swift-quokka-71c2',    'GPU · 6x RTX 4090',        87.0,  13.6, 1],
+  ['jolly-bilby-4f29',     'GPU · 4x RTX 4090',        58.0,  9.1,  1],
+  ['quiet-wombat-09d3',    'GPU · 7x RTX 3090',        57.9,  8.3,  1],
+  ['dusty-galah-e815',     'GPU · RTX 4090 + RTX 3080', 21.2, 4.4,  1],
+  ['keen-echidna-3a60',    'GPU · RTX 4090',           14.5,  2.6,  1],
+  ['misty-quoll-c7b1',     'GPU · 2x RTX 3090',        19.4,  2.2,  0],
+  ['plucky-dingo-52fe',    'CPU · AMD EPYC 9654',      1.4,   0.4,  1]
 ];
+// "GPU · RTX 4080": the kind, then the model the pool cleaned up (src/hardware.js), if any. A
+// contributor using several machines under one address lists them.
+const hwCell = (w) => w.machines && w.machines.length > 1
+  ? w.machines.slice(0, 3).map(esc).join(', ') + (w.machines.length > 3 ? `, +${w.machines.length - 3} more` : '')
+  : esc(w.kind || 'Unknown') + (w.hardware ? ' · ' + esc(w.hardware) : '');
+// the name of the address's first worker, and how many worker ids (browsers, machines, visits) it adds up
+const nameCell = (w) => esc(w.name || 'contributor') + (w.count > 1
+  ? ` <span class="muted" style="font-weight:400" title="${w.count} browsers, machines or visits paying to one address">×${w.count}</span>` : '');
 const shareCell = (pct, max, d) =>
   `<span class="share"><i><b style="width:${max ? Math.max(pct / max * 100, 2) : 0}%"></b></i>${pct.toFixed(d)}%</span>`;
 const row = (i, name, hw, rate, work, pct, max, pay, on, idle) => `<tr>
@@ -650,31 +1012,34 @@ const row = (i, name, hw, rate, work, pct, max, pay, on, idle) => `<tr>
   const max = WORKERS[0][3];
   $('lb').innerHTML = WORKERS.map((w, i) =>
     row(i, w[0], w[1], fmt(w[2], 1) + ' GH/s', si(T * w[3] / 100), w[3], max,
-        fmt(14 * 0.26 * w[3] / 100, 3) + ' BTC', w[4], 'idle 3d')).join('');
+        fmt(14 * 0.3 * w[3] / 100, 3) + ' BTC', w[4], 'idle 3d')).join('');
 })();
 
 // ---- boot ----
 function boot() {
   updateModel();
+  if (liveDist) drawDistLive();
   drawRate();
   if (mapState && mapState.raf) cancelAnimationFrame(mapState.raf);
   mapState = null;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) drawMapStatic();
+  if (reducedMotion()) drawMapStatic();
   else requestAnimationFrame(drawMap);
 }
-drawSplit('a');
+drawSplit(SPLIT);
 boot();
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(boot, 160); });
 if (document.fonts) document.fonts.ready.then(boot);
 
 // ---- live data: when the coordinator is up, replace the modelled scenario ----
 const liveHist = [];
+let rateHistAt = 0;
 async function live() {
   let s, lb;
   try {
     s = await (await fetch('/api/stats')).json();
     lb = await (await fetch('/api/leaderboard')).json();
   } catch { setTimeout(live, 6000); return; }  // offline: keep the demo scenario
+  await mapPoll();
 
   const banner = document.querySelector('.banner');
   $('live-dot').classList.add('live');
@@ -691,9 +1056,8 @@ async function live() {
     const which = /^test/.test(String(s.puzzle)) ? `${s.bits}-bit test key` : `Puzzle #${s.puzzle}`;
     $('live-word').textContent = `Live · ${which} · ${s.activeWorkers} of ${s.registeredWorkers} workers active`;
     banner.style.borderLeftColor = 'var(--good)';
-    banner.innerHTML = `<strong>Live counters.</strong> DP ${s.dpBits}-bit, up ${uptime(s.uptimeSec)}. ` +
-      `The headline numbers, progress, work bank and contributors are this pool's real counters; ` +
-      `the model, rate history and payout projections are for #140.`;
+    banner.innerHTML = `<strong>Live.</strong> Up ${uptime(s.uptimeSec)}, DP ${s.dpBits}-bit` +
+      (s.btcUsd ? `, BTC at $${s.btcUsd.toLocaleString('en-US')}.` : '.');
   }
 
   // real counters into the tiles, bars and header
@@ -707,22 +1071,37 @@ async function live() {
   $('t-prob').textContent = pct(pSolved(r));
   $('b2').style.width = Math.max(pSolved(r) * 100, 0.4) + '%';
   $('b2-val').textContent = pct(pSolved(r));
-  // pool rate from the change in credited work over the last minute or so
+  // pool rate: the server's, over its last 30 minutes; until it has one, what this page saw
   const now = Date.now();
   liveHist.push([now, s.totalWork, s.storedDPs]);
   while (liveHist.length > 2 && now - liveHist[0][0] > 90000) liveHist.shift();
   const [t0, w0, d0] = liveHist[0];
   const dt = (now - t0) / 1000;
-  if (dt > 5) {
-    const rate = (s.totalWork - w0) / dt;
+  const rate = s.rate != null ? s.rate : dt > 5 ? (s.totalWork - w0) / dt : null;
+  if (rate != null) {
     const parts = si(rate).split(' ');
+    const g = rate / GH;
     $('h-rate').innerHTML = `${parts[0]} <small>${parts[1] || ''}H/s</small>`;
-    $('h-sub').textContent = `${fmt(rate / GH, 2)} RTX 4090s, ${s.activeWorkers} active`;
-    $('m-rate').textContent = fmt((s.storedDPs - d0) / dt, 1);
-  } else if (liveHist.length === 1) {
+    $('h-sub').textContent = (!rate ? 'no work in progress' : g >= 0.01 ? `${fmt(g, 2)} RTX 4090s`
+      : `1/${Math.round(1 / g).toLocaleString('en-US')} of an RTX 4090`) + `, ${s.activeWorkers} active`;
+  } else {
     $('h-rate').innerHTML = `— <small>H/s</small>`;
     $('h-sub').textContent = 'measuring…';
   }
+  if (dt > 5) $('m-rate').textContent = fmt((s.storedDPs - d0) / dt, 1);
+
+  // today's BTC price for the dollar figures (none if the pool has no price)
+  if (s.btcUsd !== undefined && s.btcUsd !== BTC) { BTC = s.btcUsd; updateModel(); drawSplit(SPLIT); }
+
+  // rate history (each minute) and this pool's own forecast
+  if (!rateHistAt || now - rateHistAt > 60000) {
+    rateHistAt = now;
+    try { const hr = await fetch('/api/history'); if (hr.ok) { rateHist = await hr.json(); drawRate(); } } catch {}
+  }
+  const histMean = rateHist && rateHist.t.length > 1
+    ? (rateHist.work[rateHist.work.length - 1] - rateHist.work[0]) / ((rateHist.t[rateHist.t.length - 1] - rateHist.t[0]) / 1000) : 0;
+  liveDist = { rate: rate || (s.activeWorkers ? histMean : 0), work: s.totalWork, expected: s.expectedWork || M, solved: !!s.solved };
+  drawDistLive();
   // effective number of equal contributors, from the spread of credited work
   if (lb && lb.workers && !lb.workers.length) {
     $('t-adv').textContent = '—';
@@ -733,9 +1112,22 @@ async function live() {
     $('t-adv').textContent = fmt(Math.sqrt(nEff), 1) + '×';
     $('t-adv-sub').textContent = `vs these ${plural(lb.workers.length, 'contributor')} searching alone`;
   }
+  if (lb && lb.workers) oddsLive(lb.workers);
   $('t-dps').textContent = s.storedDPs.toLocaleString('en-US');
   document.querySelector('#t-dps + .s').textContent =
     `${s.totalSubmitted.toLocaleString('en-US')} submitted, ${plural(s.workers, 'contributor')}`;
+
+  // workers: signed up, most at once, active now and what they run on
+  if (s.registeredWorkers != null) {
+    $('w-total').textContent = s.registeredWorkers.toLocaleString('en-US');
+    $('w-now').textContent = s.activeWorkers.toLocaleString('en-US');
+    $('w-peak').textContent = (s.peakWorkers ?? s.activeWorkers).toLocaleString('en-US');
+    $('w-peak-at').textContent = s.peakAt
+      ? new Date(s.peakAt).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'}) : 'not yet';
+    const names = {gpu: 'GPU', browser: 'browser', cpu: 'CPU'};
+    const mix = Object.entries(s.activeByKind || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${names[k] || k}`);
+    $('w-mix').textContent = mix.length ? 'active now: ' + mix.join(', ') : 'nobody active right now';
+  }
 
   // herd bank
   if (s.bank) {
@@ -746,19 +1138,21 @@ async function live() {
     $('k-avg').textContent = b.free ? si(b.freeAvgJumps) : '—';
     $('k-bytes').textContent = bytes(b.bytes);
     $('k-bar').style.width = Math.min(100, b.maxBytes ? b.bytes / b.maxBytes * 100 : 0) + '%';
-    $('k-cap').textContent = `of a ${bytes(b.maxBytes)} cap; least-walked waiting walks are dropped first`;
+    $('k-cap').textContent = `of a ${bytes(b.maxBytes)} cap`;
     $('bank-meta').textContent = `${plural(b.lots, 'parked lot')}`;
   }
+
+  if (lb && lb.split && JSON.stringify(lb.split) !== JSON.stringify(SPLIT)) { Object.assign(SPLIT, lb.split); drawSplit(SPLIT); }
 
   // live leaderboard
   if (lb && lb.workers) {
     const max = lb.workers.length ? lb.workers[0].pct : 0;
     $('lb-meta').textContent = lb.workers.length ? plural(lb.workers.length, 'contributor') : '';
     $('lb').innerHTML = lb.workers.map((w, i) =>
-      row(i, esc(w.name), esc(w.kind), '—', si(w.shares), w.pct, max,
+      row(i, nameCell(w), hwCell(w), w.rate == null ? '—' : rateText(w.rate), si(w.shares), w.pct, max,
           w.payStatus === 'below-minimum' ? '<span class="muted">below minimum</span>'
             : w.payStatus === 'no-address' ? '<span class="muted">no address</span>'
-            : fmt(w.payoutSats / 1e8, 6) + ' BTC', w.active, 'idle')).join('') ||
+            : fmt(w.payoutSats / 1e8, 6) + ' BTC', w.active, idleFor(w.idleMin))).join('') ||
       '<tr><td colspan="8" class="muted" style="padding:22px 0;text-align:center">No contributors yet. <a href="/run.html">Start one in your browser</a>.</td></tr>';
   }
   if (s.ledgerHead && s.ledgerHead.lines) {
@@ -771,9 +1165,20 @@ async function live() {
   setTimeout(live, 3000);
 }
 const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
+const idleFor = (m) => m == null ? 'idle' : m < 60 ? `idle ${Math.max(1, m)} min` : m < 2880 ? `idle ${Math.round(m / 60)} h` : `idle ${Math.round(m / 1440)} d`;
 const uptime = (sec) => sec < 3600 ? Math.round(sec / 60) + ' min' : sec < 86400 ? fmt(sec / 3600, 1) + ' h' : fmt(sec / 86400, 1) + ' d';
 function esc(s){return String(s).replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));}
 live();
+
+// opened as localhost: say where the rest of the network finds this pool
+if (/^(localhost|127\.|\[::1\])/.test(location.hostname)) {
+  fetch('/api/origin').then((r) => r.json()).then(({ origin }) => {
+    if (!origin || origin === location.origin) return;
+    const lan = $('lan'), a = lan.querySelector('a');
+    a.href = a.textContent = origin;
+    lan.hidden = false;
+  }).catch(() => { /* an older pool, or offline */ });
+}
 </script>
 </body>
 </html>

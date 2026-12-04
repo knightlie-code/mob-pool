@@ -36,7 +36,7 @@ const fmt = (n) => n.toLocaleString('en-US');
 
 function readState(file) {
   const b = fs.readFileSync(file);
-  if (b.toString('latin1', 0, 8) !== 'RCKPOOL1') throw new Error(`${file} is not a kangaroo-pool GPU checkpoint`);
+  if (b.toString('latin1', 0, 8) !== 'RCKPOOL1') throw new Error(`${file} is not a mobpool GPU checkpoint`);
   const h = {
     version: b.readUInt32LE(8), range: b.readUInt32LE(12), dp: b.readUInt32LE(16), kangCnt: b.readUInt32LE(20),
     blockCnt: b.readUInt32LE(24), mpCnt: b.readUInt32LE(28), smInv: b.readUInt32LE(32),

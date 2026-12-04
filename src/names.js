@@ -14,5 +14,5 @@ export function publicName(workerId) {
   return `${ADJ[n(0) % ADJ.length]}-${ANIMAL[n(2) % ANIMAL.length]}-${h[1].slice(-4)}`;
 }
 
-// What kind of client, the only thing about the machine the pool keeps
+// What kind of client. Beyond this the pool keeps only a cleaned-up chip or card model (src/hardware.js).
 export const KINDS = { cpu: 'CPU', gpu: 'GPU', browser: 'Browser' };

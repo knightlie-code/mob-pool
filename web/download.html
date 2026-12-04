@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Download Client · Kangaroo Pool</title>
+<title>Download Client · mobpool</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -17,7 +17,8 @@ h2{font-family:var(--display);font-weight:600;font-size:19px;margin:30px 0 10px}
 a{color:var(--accent)}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:20px;margin-bottom:16px}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:14px}
-.tabs button{font-family:var(--body);font-size:13.5px;font-weight:500;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer}
+.tabs button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;font-family:var(--body);font-size:14px;font-weight:600;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer}
+.tabs button small{font-size:11.5px;font-weight:400;opacity:.85}
 .tabs button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .tabs button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 pre{background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:14px 16px;overflow-x:auto;margin:0}
@@ -44,18 +45,28 @@ td.r,th.r{text-align:right;padding-right:0}
 .mode dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:13px}
 .mode dt{color:var(--muted)}
 .mode dd{margin:0;font-family:var(--mono);font-size:12.5px}
-.mode-v{color:var(--accent)}
+h3{font-family:var(--display);font-weight:600;font-size:16px;margin:22px 0 8px}
+h3:first-child{margin-top:4px}
+.step{margin:0 0 8px}
+.cmd{display:flex;gap:6px;margin:0 0 10px}
+.cmd pre{flex:1;min-width:0}
+.cmd pre code{white-space:pre-wrap;overflow-wrap:anywhere}
+.copy{flex:none;font:inherit;font-size:12.5px;font-weight:600;padding:0 14px;border-radius:6px;border:1px solid var(--line);background:var(--surface2);color:var(--ink);cursor:pointer}
+.copy:hover,.copy:focus-visible{border-color:var(--accent)}
+.addr{width:100%;box-sizing:border-box;font-family:var(--mono);font-size:14px;padding:10px 12px;margin:0 0 6px;border-radius:6px;border:1px solid var(--line);background:var(--surface2);color:var(--ink)}
+.addr:focus{outline:2px solid var(--accent);outline-offset:1px}
+.bad{color:var(--crit)}
 </style>
 </head>
 <body>
 <header class="topbar"><div class="topbar-in">
-  <a class="brand" href="/" aria-label="Kangaroo Pool home">
+  <a class="brand" href="/" aria-label="mobpool home">
     <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke-width="2" stroke-linecap="round">
       <path d="M2 22c1.5-7 5.5-7 7 0c1-6 2.5-10 4-12.5" stroke="#f7931a"/>
       <path d="M24 22c-1.5-7-5.5-7-7 0c-1-6-2.5-10-4-12.5" stroke="#22c7dd"/>
       <circle cx="13" cy="8" r="2.6" fill="#e8eef6" stroke="none"/>
     </svg>
-    <span>Kangaroo Pool</span>
+    <span>mobpool</span>
   </a>
   <nav class="topnav">
     <a href="/">Pool</a>
@@ -66,8 +77,9 @@ td.r,th.r{text-align:right;padding-right:0}
 <div class="wrap">
 
 <h1>Run the background client</h1>
-<p class="sub">The browser page is the easy way in. This is the fast way: a native worker that runs in the
-background at the effort you pick, survives reboots, and checkpoints so stopping costs nothing.</p>
+<p class="sub">The browser page is the easy way in. This is the fast way: a worker on your own machine,
+at the effort you pick.</p>
+<p class="sub" id="lan" hidden>On your other devices, open <a></a>. The commands below already use that address.</p>
 
 <h2>Pick your effort</h2>
 <div class="modes" role="group" aria-label="Effort mode">
@@ -87,93 +99,97 @@ background at the effort you pick, survives reboots, and checkpoints so stopping
     <dl><dt>CPU</dt><dd>every core, full pace</dd><dt>GPU</dt><dd>computes 100% of the time</dd><dt>Priority</dt><dd>normal</dd></dl>
   </button>
 </div>
-<p class="sub">The commands below follow your pick. Lowest priority means your own programs always go
-first. Between bursts a GPU sits idle, so Joey and Hopper run it cooler and quieter, but a game still
-shares the card with the worker, so stop it while you play. To fine-tune, <code>--cores N</code> and
-<code>--intensity 0.05&ndash;1</code> (Docker: <code>-e CORES=</code>, <code>-e INTENSITY=</code>)
-override the mode. Credit is per jump, so a Joey's work counts exactly like Big Red's, there is just
-less of it.</p>
+<p class="sub">Lowest priority means your own programs always go first. Between bursts a GPU sits idle, so
+Joey and Hopper run it cooler and quieter, but a game still shares the card with the worker, so stop it
+while you play.</p>
 
+<h2>Your payout address</h2>
+<input class="addr" id="addr" type="text" placeholder="bc1q&hellip;, 1&hellip; or 3&hellip; (optional)" autocomplete="off" spellcheck="false" aria-describedby="addr-note">
+<p class="sub" id="addr-note">Where your share is sent if the pool solves the puzzle. Without one you still
+contribute, but nothing can be paid to you. Check it twice: a mistyped address cannot be paid.</p>
+
+<h2>Run it</h2>
 <div class="card">
-  <div class="tabs" role="group" aria-label="Platform">
-    <button data-t="docker" aria-pressed="true">Docker</button>
-    <button data-t="gpu" aria-pressed="false">Native GPU</button>
-    <button data-t="node" aria-pressed="false">Node (no GPU)</button>
+  <div class="tabs" role="group" aria-label="Your computer">
+    <button data-t="mac" aria-pressed="true">Mac<small>Apple silicon or Intel</small></button>
+    <button data-t="windows" aria-pressed="false">Windows<small>any PC, or NVIDIA GPU</small></button>
+    <button data-t="linux" aria-pressed="false">Linux<small>any PC, Pi, or NVIDIA GPU</small></button>
+    <button data-t="source" aria-pressed="false">From source<small>developers</small></button>
   </div>
 
-  <div id="p-docker">
-    <p class="sub">The NVIDIA image builds the GPU worker for you. It needs the NVIDIA Container Toolkit
-    on Linux, or Docker Desktop with WSL2 on Windows.</p>
-    <pre><code>git clone https://github.com/knightlie-code/mob-pool
-cd mob-pool
-docker build -f gpu/Dockerfile -t kangaroo-gpu .
-
-<span class="cmt"># once per machine: must finish with "SELFTEST: PASS"</span>
-docker run --rm --gpus all kangaroo-gpu selftest
-
-<span class="cmt"># join the pool</span>
-docker run -d --name kangaroo --gpus all --restart unless-stopped --stop-timeout 120 \
-  -v kangaroo:/data \
-  -e SERVER=https://YOUR-POOL-HOST \
-  -e ADDRESS=bc1qyour-payout-address \
-  -e MODE=<span class="mode-v">hopper</span> \
-  kangaroo-gpu</code></pre>
-    <p class="sub" style="margin-top:14px">No GPU? The CPU image jumps by the same rules on your CPU cores.</p>
-    <pre><code>docker build -f worker/Dockerfile -t kangaroo-cpu .
-docker run -d --name kangaroo-cpu --restart unless-stopped --stop-timeout 60 -v kangaroo-cpu:/data \
-  -e SERVER=https://YOUR-POOL-HOST -e ADDRESS=bc1qyour-payout-address \
-  -e MODE=<span class="mode-v">hopper</span> kangaroo-cpu</code></pre>
-    <p class="note">To change effort, remove the container and run it again with another
-    <code>MODE</code>: <code>docker stop kangaroo &amp;&amp; docker rm kangaroo</code>. The
-    <code>/data</code> volume keeps your identity and credit.
-    Stop anytime with <code>docker stop kangaroo</code>. Stopping hands your walks back to
-    the pool, so whoever starts next continues them, and <code>docker start kangaroo</code> picks up
-    walks from the pool in turn. If the machine dies instead, the herd checkpoint on the
-    <code>/data</code> volume resumes it.</p>
+  <div id="p-mac">
+    <p class="step">Open <b>Terminal</b> (in Applications, then Utilities), paste this line and press Return:</p>
+    <div class="cmd"><pre><code data-c="sh"></code></pre></div>
+    <p class="note">Keep the window open while it works. <kbd>Ctrl-C</kbd> or closing the window stops it and
+    hands your walks back to the pool; the same line starts it again. Updates install themselves. Everything
+    stays in the <code>.mobpool</code> folder in your home folder, and nothing asks for your password.</p>
   </div>
 
-  <div id="p-gpu" hidden>
-    <p class="sub">For NVIDIA cards. A fork of RetiredCoder's RCKangaroo (GPLv3) that streams its points
-    to the pool. RTX 40xx and 50xx cards use his turbo kernels; other cards use the reference CUDA kernel.</p>
-    <pre><code><span class="cmt"># Linux: NVIDIA driver, CUDA Toolkit 12.x (12.8 for RTX 50xx), cmake, g++, Node 20+</span>
-<span class="cmt"># Windows: the same plus Visual Studio 2022; run gpu\build.cmd instead</span>
-git clone https://github.com/knightlie-code/mob-pool
-cd mob-pool
-gpu/build.sh
+  <div id="p-windows" hidden>
+    <h3>Any PC</h3>
+    <p class="step">Open <b>PowerShell</b> (Start menu, type PowerShell), paste this line and press Enter:</p>
+    <div class="cmd"><pre><code data-c="ps"></code></pre></div>
+    <p class="note">Keep the window open while it works. <kbd>Ctrl-C</kbd> or closing the window stops it and
+    hands your walks back to the pool; the same line starts it again. Updates install themselves. Everything
+    stays in the <code>.mobpool</code> folder in your user folder, and nothing needs administrator rights.</p>
 
-<span class="cmt"># once per machine: must finish with "SELFTEST: PASS"</span>
-node gpu/selftest.js
-
-<span class="cmt"># join the pool (all GPUs; --gpus 01 for the first two only)</span>
-node gpu/pool-bridge.js \
-  --server https://YOUR-POOL-HOST \
-  --address bc1qyour-payout-address \
-  --mode <span class="mode-v">hopper</span></code></pre>
-    <p class="note">The self-test solves a throwaway key on your card. Along the way it hands the herd
-    back, takes it again, and survives a crash. Then it replays the walks your card continued in
-    JavaScript and checks that each lands on exactly the point your GPU reported. That proves your card
-    jumps by the same rules as every browser and CPU in the pool, so its walks can meet theirs. If it fails, do not join: your points
-    could only ever match your own.
-    <kbd>Ctrl-C</kbd> hands your herd back to the pool for others to continue; the next start takes
-    walks from the pool again (<code>--no-bank</code> keeps the herd on your machine instead).</p>
+    <h3>NVIDIA GPU</h3>
+    <p class="step">Thousands of times faster than the CPU. Install
+    <a href="https://www.docker.com/products/docker-desktop/">Docker Desktop</a> and start it, then paste
+    these into PowerShell one at a time. The second must end with <code>SELFTEST: PASS</code>:</p>
+    <div class="cmd"><pre><code data-c="win-setup"></code></pre></div>
+    <div class="cmd"><pre><code data-c="selftest"></code></pre></div>
+    <div class="cmd"><pre><code data-c="up"></code></pre></div>
+    <p class="note">It runs in the background and starts again with Docker. In the <code>mobpool</code>
+    folder, <code>docker compose stop</code> stops it and hands your walks back, and
+    <code>docker compose up -d --pull always</code> updates it.</p>
   </div>
 
-  <div id="p-node" hidden>
-    <p class="sub">Runs on any machine with Node 20+. No GPU needed: good for spare laptops and old Macs.
-    One walking thread per core, as many cores as your mode gives.</p>
-    <pre><code>git clone https://github.com/knightlie-code/mob-pool
-cd mob-pool
-node worker/cli.js \
-  --server https://YOUR-POOL-HOST \
-  --address bc1qyour-payout-address \
-  --mode <span class="mode-v">hopper</span></code></pre>
-    <p class="note">It prints what it took, e.g. <code>mode Hopper: 5 of 10 cores, full time, below-normal
-    priority</code>. <code>--cores N</code> and <code>--intensity 0.05&ndash;1</code> (the share of each
-    core) override the mode. It checkpoints
-    to <code>~/.kangaroo-pool/</code> every 30s, and on <kbd>Ctrl-C</kbd> hands its walks
-    back to the pool for others to continue.</p>
+  <div id="p-linux" hidden>
+    <h3>Any PC or Raspberry Pi</h3>
+    <p class="step">In a terminal, paste this line and press Enter:</p>
+    <div class="cmd"><pre><code data-c="sh"></code></pre></div>
+    <p class="note">Keep the terminal open while it works. <kbd>Ctrl-C</kbd> stops it and hands your walks back
+    to the pool; the same line starts it again. Updates install themselves. Everything stays in
+    <code>~/.mobpool</code>, and nothing needs sudo. A Raspberry Pi needs the 64-bit OS.</p>
+
+    <h3>NVIDIA GPU</h3>
+    <p class="step">Thousands of times faster than the CPU. Needs <a href="https://docs.docker.com/engine/install/">Docker</a>
+    and the <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html">NVIDIA
+    Container Toolkit</a>. Then paste these one at a time. The second must end with
+    <code>SELFTEST: PASS</code>, and the last one installs updates every hour:</p>
+    <div class="cmd"><pre><code data-c="linux-setup"></code></pre></div>
+    <div class="cmd"><pre><code data-c="selftest"></code></pre></div>
+    <div class="cmd"><pre><code data-c="up"></code></pre></div>
+    <div class="cmd"><pre><code data-c="cron"></code></pre></div>
+    <p class="note">It runs in the background and starts again with Docker. In <code>~/mobpool</code>,
+    <code>docker compose stop</code> stops it and hands your walks back.</p>
+  </div>
+
+  <div id="p-source" hidden>
+    <h3>NVIDIA GPU, built here</h3>
+    <p class="step">A fork of RetiredCoder's RCKangaroo (GPLv3); RTX 40xx and 50xx cards use his turbo
+    kernels. Needs the NVIDIA driver, CUDA Toolkit 12.x (12.8 for RTX 50xx), cmake, g++ and Node 20 or newer.
+    On Windows, also Visual Studio 2022, and run <code>gpu\build.cmd</code> instead of <code>gpu/build.sh</code>.</p>
+    <div class="cmd"><pre><code data-c="src-build"></code></pre></div>
+    <p class="step">Once per machine; it must end with <code>SELFTEST: PASS</code>:</p>
+    <div class="cmd"><pre><code data-c="src-selftest"></code></pre></div>
+    <p class="step">Then join the pool (add <code>--gpus 01</code> to use only the first two GPUs):</p>
+    <div class="cmd"><pre><code data-c="src-gpu"></code></pre></div>
+
+    <h3>CPU, from the same clone</h3>
+    <div class="cmd"><pre><code data-c="src-cpu"></code></pre></div>
+    <p class="note"><kbd>Ctrl-C</kbd> hands the walks back to the pool. <code>--cores N</code> and
+    <code>--intensity 0.05&ndash;1</code> override the mode, and <code>--no-bank</code> keeps your walks on
+    your machine. To update, stop it, <code>git pull</code> (GPU: <code>gpu/build.sh</code> and the
+    self-test again) and start it again.</p>
   </div>
 </div>
+
+<h2>Updating</h2>
+<p class="sub">The browser page is always current: reload it. The one-line commands above update the worker
+by themselves while it runs, and a worker that is behind says so. Your data keeps your identity and credit,
+so an update loses nothing.</p>
 
 <h2>What each device is worth</h2>
 <p class="sub">Measured where we could. A browser phone is in the pool, but a desktop GPU does the work of
@@ -185,54 +201,123 @@ hundreds of thousands of them.</p>
     <tr><td>RTX 5090</td><td>Native GPU</td><td class="r num">19.3 G</td><td class="r num">0.75</td></tr>
     <tr><td>RTX 4090</td><td>Native GPU</td><td class="r num">14.5 G</td><td class="r num">1</td></tr>
     <tr><td>Older NVIDIA</td><td>Native GPU (reference kernel)</td><td class="r num">a few G</td><td class="r num">3&ndash;15</td></tr>
-    <tr><td>One CPU core (Apple M4)</td><td>Node / Docker</td><td class="r num">670 K</td><td class="r num">~22,000</td></tr>
+    <tr><td>One CPU core (Apple M4)</td><td>CPU worker</td><td class="r num">670 K</td><td class="r num">~22,000</td></tr>
     <tr><td>Laptop browser tab (Apple M4)</td><td>Browser</td><td class="r num">300 K</td><td class="r num">~48,000</td></tr>
     <tr><td>Phone browser tab</td><td>Browser</td><td class="r num">~50&ndash;100 K</td><td class="r num">~150,000+</td></tr>
   </tbody>
 </table>
 </div>
-<p class="note">GPU figures are RetiredCoder's published numbers for his turbo kernels; the self-test prints
-your card's real speed. CPU and laptop figures were measured on this build; the phone figure is an estimate.
-Every device's points count toward its share of the pool payout. Every device starts its walks at its own
-random points but jumps by the same rules, so nobody repeats anyone's work, and a phone's point can be the one
-that collides with a GPU's. For #140, a walk has to run a long way before it
-can be part of a collision, so keep coming back on the same browser or machine: your walks are saved and
-continue where they stopped. There is no iPhone/Android app: app stores prohibit on-device crypto search, so
-phones take part through the <a href="/run.html">browser page</a>.</p>
+<p class="note">GPU figures are RetiredCoder's published numbers; the self-test prints your card's real
+speed. The phone figure is an estimate. Keep coming back on the same browser or machine: your walks are
+saved and continue where they stopped. Phones join through the <a href="/run.html">browser page</a>.</p>
 
 <h2>What the pool knows about you</h2>
-<p class="sub">Your payout address, and whether you run a CPU, a GPU or a browser. That's all: no name, no
-computer name, no hardware details. You appear on the leaderboard under a name made from your random worker
-ID, like <code>steady-numbat-b04e</code>, which your client prints when it starts. Until the payout, the pool
+<p class="sub">Your payout address, whether you run a CPU, a GPU or a browser, and the model of the chip or
+card, like <code>Apple M4</code> or <code>RTX 4080</code> (a browser says only <code>Mac</code>,
+<code>iPhone</code> and so on). That's all: no name, no computer name. You appear on the
+leaderboard under a name made from your random worker ID, like <code>steady-numbat-b04e</code>, which
+your client prints when it starts. Until the payout, the pool
 publishes only a fingerprint of each payout address; the payout transaction makes the addresses public anyway.</p>
 
 <h2>What it does on your machine</h2>
-<p class="sub">It fetches the pool's blinded target, walks kangaroos, and uploads distinguished points: a
-16-byte fragment of a point plus the distance walked to reach it. It never reads your files and never touches
-a wallet. The target it walks is offset by a secret only the pool coordinator knows, so a key your machine
-finds on its own is not the puzzle key; turning it into one means brute-forcing that offset, which would take
-more than a hundred GPU-years. That makes theft by a contributor expensive, not impossible. The coordinator
-itself holds the secret and sweeps the prize, so you are trusting whoever runs the pool to pay out, as with
-any mining pool, but you do not have to trust its arithmetic. Every client saves the pool's signed receipt
-for its credit (<code>receipt.json</code> in its data folder). After the payout the pool publishes its whole
-point log and the blinding secret, and <code>node tools/audit.js</code> rechecks every point, the solve, the
-payout and your receipt. Shares under 0.0001 BTC per address go to the other contributors. The full source
-is open (GPLv3) so you can read every line before running it.</p>
+<p class="sub">It fetches the pool's target, walks kangaroos, and uploads distinguished points: a 16-byte
+fragment of a point plus the distance walked to reach it. It never reads your files and never touches a
+wallet. Every client saves the pool's signed receipt for its credit (<code>receipt.json</code> in its data
+folder), and after the payout <code>node tools/audit.js</code> rechecks every point, the solve, the payout
+and your receipt. The full source is open (GPLv3).</p>
 
 <script>
-// the commands point at whichever host is serving this page
-document.querySelectorAll('pre code').forEach((c) => {
-  c.innerHTML = c.innerHTML.replaceAll('https://YOUR-POOL-HOST', location.origin);
+// Every command is built here from the pool serving this page, the effort and the address, so
+// what is copied runs as it is. No comment lines inside them: zsh would try to run those.
+let O = location.origin;
+const ADDR_KEY = 'kangaroo-addr';   // shared with the browser page
+const okAddr = (a) => /^bc1[02-9ac-hj-np-z]{8,87}$/.test(a) || /^[13][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(a);
+let mode = 'hopper', addr = '';
+
+const flags = () => `--server ${O} --mode ${mode}${addr ? ` --address ${addr}` : ''}`;
+const CMD = {
+  'sh': () => `curl -fsSL ${O}/install.sh | MODE=${mode}${addr ? ` ADDRESS=${addr}` : ''} sh`,
+  'ps': () => `$env:MODE='${mode}'; ${addr ? `$env:ADDRESS='${addr}'; ` : ''}irm ${O}/install.ps1 | iex`,
+  'win-setup': () => `mkdir -Force $HOME\\mobpool | Out-Null; cd $HOME\\mobpool; curl.exe -fsSLO ${O}/compose.yaml; ` +
+    `Set-Content .env "MODE=${mode}\`n${addr ? `ADDRESS=${addr}\`n` : ''}COMPOSE_PROFILES=gpu"`,
+  'linux-setup': () => `mkdir -p ~/mobpool && cd ~/mobpool && curl -fsSLO ${O}/compose.yaml && ` +
+    `printf 'MODE=${mode}\\n${addr ? `ADDRESS=${addr}\\n` : ''}COMPOSE_PROFILES=gpu\\n' > .env`,
+  'selftest': () => 'docker compose run --rm gpu selftest',
+  'up': () => 'docker compose up -d',
+  'cron': () => '(crontab -l 2>/dev/null | grep -v mobpool; echo "17 * * * * cd $HOME/mobpool && ' +
+    'PATH=/usr/local/bin:/usr/bin:/bin:/snap/bin docker compose up -d --pull always --quiet-pull") | crontab -',
+  'src-build': () => 'git clone https://github.com/knightlie-code/mob-pool && cd mob-pool && gpu/build.sh',
+  'src-selftest': () => 'node gpu/selftest.js',
+  'src-gpu': () => `node gpu/pool-bridge.js ${flags()}`,
+  'src-cpu': () => `node worker/cli.js ${flags()}`,
+};
+const render = () => document.querySelectorAll('code[data-c]').forEach((c) => { c.textContent = CMD[c.dataset.c](); });
+
+// a Copy button beside every command
+document.querySelectorAll('.cmd').forEach((box) => {
+  const b = document.createElement('button');
+  b.className = 'copy'; b.type = 'button'; b.textContent = 'Copy';
+  b.addEventListener('click', async () => {
+    const code = box.querySelector('code');
+    try { await navigator.clipboard.writeText(code.textContent); b.textContent = 'Copied'; }
+    catch {   // no clipboard API here: select it, and copy the old way if the browser still can
+      const r = document.createRange(); r.selectNodeContents(code);
+      getSelection().removeAllRanges(); getSelection().addRange(r);
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch { /* not supported */ }
+      b.textContent = ok ? 'Copied' : /mac/i.test(plat) ? 'Press ⌘C' : 'Press Ctrl+C';
+    }
+    setTimeout(() => { b.textContent = 'Copy'; }, 1600);
+  });
+  box.append(b);
 });
-// the effort picker rewrites the mode in every command
+
+// effort
 document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.mode').forEach((x) => x.setAttribute('aria-pressed', x === b));
-  document.querySelectorAll('.mode-v').forEach((v) => { v.textContent = b.dataset.m; });
+  mode = b.dataset.m; render();
 }));
-document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
-  document.querySelectorAll('.tabs button').forEach((x) => x.setAttribute('aria-pressed', x === b));
-  ['docker','gpu','node'].forEach((t) => document.getElementById('p-'+t).hidden = (t !== b.dataset.t));
-}));
+
+// address: only a well-formed one goes into the commands
+const addrIn = document.getElementById('addr'), addrNote = document.getElementById('addr-note');
+const NOTE = addrNote.textContent;
+const setAddr = () => {
+  let v = addrIn.value.trim();
+  if (/^bc1/i.test(v)) v = v.toLowerCase();
+  const bad = v && !okAddr(v);
+  addr = bad ? '' : v;
+  addrNote.textContent = bad ? 'That is not a Bitcoin address yet, so the commands leave it out.' : NOTE;
+  addrNote.classList.toggle('bad', !!bad);
+  if (!bad) try { localStorage.setItem(ADDR_KEY, v); } catch { /* private mode */ }
+  render();
+};
+try { addrIn.value = localStorage.getItem(ADDR_KEY) || ''; } catch { /* private mode */ }
+addrIn.addEventListener('input', setAddr);
+
+// tabs, starting on this visitor's system (or the one the link names: download.html#linux)
+const TABS = ['mac', 'windows', 'linux', 'source'];
+const show = (t) => {
+  document.querySelectorAll('.tabs button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.t === t));
+  TABS.forEach((x) => { document.getElementById('p-' + x).hidden = x !== t; });
+};
+document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => show(b.dataset.t)));
+const plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+const hash = location.hash.slice(1);
+show(TABS.includes(hash) ? hash : /win/i.test(plat) ? 'windows' : /linux|x11|cros/i.test(plat) && !/android/i.test(navigator.userAgent) ? 'linux' : 'mac');
+addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS.includes(t)) show(t); });
+
+setAddr();
+
+// opened as localhost: other devices, and the commands, need this machine's network address
+if (/^(localhost|127\.|\[::1\])/.test(location.hostname)) {
+  fetch('/api/origin').then((r) => r.json()).then(({ origin }) => {
+    if (!origin || origin === O) return;
+    O = origin; render();
+    const lan = document.getElementById('lan'), a = lan.querySelector('a');
+    a.href = a.textContent = origin + '/download.html';
+    lan.hidden = false;
+  }).catch(() => { /* an older pool: keep localhost */ });
+}
 </script>
 </div>
 </body>

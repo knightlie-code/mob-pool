@@ -47,7 +47,7 @@ u64 __shiftleft128 (u64 LowPart, u64 HighPart, u8 Shift)
    return ret;
 }
 #else
-// kangaroo-pool fork: portable versions for non-x86 hosts
+// mobpool fork: portable versions for non-x86 hosts
 u64 __shiftright128(u64 LowPart, u64 HighPart, u8 Shift)
 {
 	return (u64)((((uint128_t)HighPart << 64) | LowPart) >> (Shift & 63));

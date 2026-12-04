@@ -14,6 +14,10 @@
 // Herd bank: each core's herd continues walks other contributors handed back,
 // syncs to the pool every 10 minutes, and goes back on Ctrl-C, so its walks keep
 // going after it leaves. --no-bank keeps the herds on this machine only.
+//
+// Started by a one-line installer (install/, MOBPOOL_AUTOUPDATE=1), it exits with code 75 once
+// the pool serves a newer client, after handing its walks back; the installer then fetches the
+// new client and starts it again.
 
 import fs from 'fs';
 import path from 'path';
@@ -23,11 +27,17 @@ import { makeContext, Herd, cryptoRandomBig, dHex, xKey, PROTOCOL, TAME, WILD } 
 import { bankTake, bankSync, bankCheck } from '../src/bank-client.js';
 import { MODES, modeKey, priorityWords } from '../src/modes.js';
 import { publicName } from '../src/names.js';
+import { hardwareLabel } from '../src/hardware.js';
+import { CLIENT_VERSION, updateSteps } from '../src/version.js';
+// ~/.mobpool, or the old ~/.kangaroo-pool folder if this machine already has one (it holds the identity and credit)
+const DATA_ROOT = (fs.existsSync(path.join(os.homedir(), '.kangaroo-pool')) && !fs.existsSync(path.join(os.homedir(), '.mobpool')) ? '.kangaroo-pool' : '.mobpool');
 
 const SLOT = 200;   // ms: each core walks for SLOT * intensity, then rests for the remainder
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-if (isMainThread) main().catch((e) => { console.error('worker error:', e.message); process.exit(1); });
+let exitForUpdate = false;
+if (isMainThread) main().then(() => { if (exitForUpdate) process.exit(75); },
+  (e) => { console.error('worker error:', e.message); process.exit(1); });
 else walker();
 
 // ---- one core: walks its herd and reports points; the main thread does all networking ----
@@ -73,7 +83,7 @@ function config() {
     server: (argv.server || process.env.SERVER || 'http://localhost:8140').replace(/\/$/, ''),
     address: (argv.address === true ? '' : argv.address) || process.env.ADDRESS || '',
     label,
-    data: argv.data || process.env.DATA || path.join(os.homedir(), '.kangaroo-pool', safe(label)),
+    data: argv.data || process.env.DATA || path.join(os.homedir(), DATA_ROOT, safe(label)),
     mode,
     nCpu,
     cores: Math.round(clamp(num(argv.cores ?? process.env.CORES, Math.max(1, Math.round(nCpu * mode.cpuShare))), 1, nCpu)),
@@ -102,13 +112,35 @@ async function main() {
   };
 
   const speed = C.intensity >= 1 ? 'full time' : `${Math.round(C.intensity * 100)}% of the time`;
+  // the chip's model, like "Apple M4" or "AMD Ryzen 9 7950X", for the leaderboard; never the computer's name
+  const hardware = hardwareLabel('cpu', os.cpus()[0]?.model || '');
+  let hardwareSent = false;
   console.log(`worker "${C.label}" -> ${C.server}  data=${C.data}`);
   console.log(`  mode ${C.mode.name}: ${C.cores} of ${C.nCpu} cores, ${speed}, ${priorityWords(C.mode.priority)}`);
   if (!C.address) console.log('  (no --address given: you can still contribute, but no payout can reach you)');
   lowerPriority(C.mode.priority);   // before any walking; on Linux the core threads inherit it
 
+  // the pool knows the newest client: update when an installer started this one, else say so
+  // (at most every 6 hours) when this one is older
+  const autoUpdate = process.env.MOBPOOL_AUTOUPDATE === '1';
+  let toldUpdate = 0;
+  const checkVersion = (latest) => {
+    if (!(latest > CLIENT_VERSION)) return;
+    if (autoUpdate) {
+      if (!exitForUpdate) console.log(`\nA newer worker is out (version ${latest}; this is ${CLIENT_VERSION}): updating`);
+      exitForUpdate = true;
+      return;
+    }
+    if (Date.now() - toldUpdate < 6 * 3600e3) return;
+    toldUpdate = Date.now();
+    console.log(`\nA newer worker is out (version ${latest}; this is ${CLIENT_VERSION}). It keeps working meanwhile. To update:\n` +
+      updateSteps('cpu', fs.existsSync('/.dockerenv')).map((l) => '  ' + l).join('\n') + '\n');
+  };
   const job = await api('/api/job');
-  if (job.protocol !== PROTOCOL) throw new Error(`server speaks ${job.protocol}, this client ${PROTOCOL}: update the client`);
+  if (job.protocol !== PROTOCOL && autoUpdate) { console.log('the pool runs a newer protocol: updating'); exitForUpdate = true; return; }
+  if (job.protocol !== PROTOCOL) throw new Error(`server speaks ${job.protocol}, this client ${PROTOCOL}: update the client (git pull)`);
+  checkVersion(job.client);
+  if (exitForUpdate) return;
   if (job.solved) { console.log('puzzle already solved; nothing to do'); return; }
   const ctx = makeContext([BigInt('0x' + job.targetX), BigInt('0x' + job.targetY)], job.range);
   const nTame = Math.ceil(C.herdSize / 3), nWild = C.herdSize - nTame;
@@ -123,8 +155,8 @@ async function main() {
   const register = async (rate) => {
     // aim for roughly one credited point a minute from the whole machine
     const want = Math.round(Math.log2(Math.max(2, rate * 60)));
-    // nothing about you or this machine: the label only names the data folder here
-    const reg = await api('/api/register', { payoutAddress: C.address, kind: 'cpu', dpBits: want });
+    // no name: the label only names the data folder here. Of the machine, only the chip's model.
+    const reg = await api('/api/register', { payoutAddress: C.address, kind: 'cpu', hardware, dpBits: want });
     const id = { server: C.server, target: job.targetX, workerId: reg.workerId, token: reg.token, dpBits: reg.dpBits };
     writeJSON(ID_FILE, id);
     return id;
@@ -141,7 +173,7 @@ async function main() {
     id = await register((j / ((Date.now() - t0) / 1000)) * C.cores * C.intensity);
     spare = h.toBank();   // these walks fill whatever the bank cannot
   }
-  console.log(`  on the pool's leaderboard as ${publicName(id.workerId)} (${id.workerId})`);
+  console.log(`  on the pool's leaderboard as ${publicName(id.workerId)} (${id.workerId}), CPU${hardware ? ' · ' + hardware : ''}`);
   console.log(`worker ${id.workerId}, DP ${id.dpBits} bits (1 point ~ ${fmt(2 ** id.dpBits)} jumps)`);
 
   // A herd the bank lent us is only ours while the loan lasts: after a long
@@ -239,7 +271,10 @@ async function main() {
   let lastReceipt = -1;
   const submit = async () => {
     const batch = pending.slice(0, 5000);
-    const r = await api('/api/submit', { workerId: id.workerId, token: id.token, dps: batch });
+    const r = await api('/api/submit', { workerId: id.workerId, token: id.token, dps: batch,
+      ...(hardwareSent ? {} : { hardware }) });
+    hardwareSent = true;
+    checkVersion(r.client);
     pending = pending.slice(batch.length);   // points that arrived meanwhile stay queued
     credited += r.credited || 0;
     if (r.receipt && r.receipt.bytes !== lastReceipt) { lastReceipt = r.receipt.bytes; writeJSON(RECEIPT_FILE, r.receipt); }
@@ -252,8 +287,11 @@ async function main() {
   };
 
   // First Ctrl-C: the cores finish their slice, walks go back to the pool, exit.
-  // Second: save everything here and exit at once.
-  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => {
+  // Second: save everything here and exit at once. Closing the terminal window (SIGHUP; on
+  // Windows Node turns closing the console into SIGHUP too) stops it the gentle way, and the
+  // log lines that then have nowhere to go are dropped instead of crashing the hand-back.
+  for (const s of [process.stdout, process.stderr]) s.on('error', () => {});
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => {
     if (stop) {
       try { save(); } catch { /* exiting anyway */ }
       console.log(`\nstopped; walks kept in ${HERD_FILE}`);
@@ -278,7 +316,7 @@ async function main() {
         else console.log(`submit failed (${e.message}${e.cause ? ': ' + e.cause.code + ' ' + e.cause.message : ''}); keeping ${pending.length} points for retry`);
       }
     }
-    if (stop) break;
+    if (stop || exitForUpdate) break;
     if (Date.now() - lastSave > 30000) { await refresh(); save(); lastSave = Date.now(); }
     if (C.bank && Date.now() - lastSync > C.syncMs) {
       lastSync = Date.now();

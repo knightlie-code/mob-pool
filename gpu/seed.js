@@ -87,7 +87,7 @@ export async function writeSeed(file, ctx, records) {
 // GPU checkpoint -> { records (packed bank records), count, turbo, targetX }
 export function readHerd(file) {
   const b = fs.readFileSync(file);
-  if (b.toString('latin1', 0, 8) !== 'RCKPOOL1') throw new Error(`${file} is not a kangaroo-pool GPU checkpoint`);
+  if (b.toString('latin1', 0, 8) !== 'RCKPOOL1') throw new Error(`${file} is not a mobpool GPU checkpoint`);
   const K = b.readUInt32LE(20), blockCnt = b.readUInt32LE(24), smInv = b.readUInt32LE(32);
   const l1Size = Number(b.readBigUInt64LE(68));
   if (b.length !== STATE_HDR + K * 96 + l1Size) throw new Error(`${file}: size does not match its header`);

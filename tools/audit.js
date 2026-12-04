@@ -26,7 +26,7 @@ import path from 'path';
 import crypto from 'crypto';
 import readline from 'readline';
 import { Pool } from '../coordinator/pool.js';
-import { computePayout, addressId, payoutJSON } from '../coordinator/payout.js';
+import { computePayout, addressId, payoutJSON, SPLIT } from '../coordinator/payout.js';
 import { publicName } from '../src/names.js';
 import { headMessage, receiptMessage, verify } from '../coordinator/ledger.js';
 import { PUZZLES } from '../src/puzzles.js';
@@ -268,9 +268,10 @@ async function main() {
   return finish();
 }
 
+const pct = (part) => `${Number(part * 100n / SPLIT.of)}%`;
 function report(p, C) {
   const label = new Map(C.workers.map((w) => [w.id, w.name || publicName(w.id)]));
-  console.log(`\npayout${p.crackers.length ? '' : ' if the key were found now (the 4/14 share only)'}: ` +
+  console.log(`\npayout${p.crackers.length ? '' : ` if the key were found now (the ${pct(SPLIT.pool)} pool share only)`}: ` +
     `minimum ${btc(p.minSats)} BTC per address, fee from the operator share`);
   for (const o of p.outputs.slice(0, 20)) {
     console.log(`  ${btc(o.sats).padStart(14)} BTC  ${o.address}  ${o.workers.map((id) => label.get(id) || id).join(', ').slice(0, 40)}` +
@@ -279,8 +280,8 @@ function report(p, C) {
   if (p.outputs.length > 20) console.log(`  … ${p.outputs.length - 20} more addresses`);
   if (p.belowMinimum.length) console.log(`  ${p.belowMinimum.length} address(es) below the minimum; their share went to the rest`);
   if (p.unpayable.length) console.log(`  ${p.unpayable.length} worker(s) without a valid mainnet address: ${p.unpayable.slice(0, 5).map((u) => label.get(u.worker) || u.worker).join(', ')}`);
-  if (p.unpaidCrackers.length) console.log(`  cracker share of ${p.unpaidCrackers.join(', ')} had no valid address and joined the 4/14 share`);
-  console.log(`  ${btc(p.operatorSats).padStart(14)} BTC  operator (2/14, rounding, unpaid shares; pays the fee)`);
+  if (p.unpaidCrackers.length) console.log(`  cracker share of ${p.unpaidCrackers.join(', ')} had no valid address and joined the ${pct(SPLIT.pool)} pool share`);
+  console.log(`  ${btc(p.operatorSats).padStart(14)} BTC  operator (${pct(SPLIT.operator)}, rounding, unpaid shares; pays the fee)`);
 }
 
 function comparePayout(p, theirs) {

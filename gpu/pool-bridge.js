@@ -34,7 +34,11 @@ import { decompress } from '../src/secp.js';
 import { bankTakeRaw, bankSync, bankCheck } from '../src/bank-client.js';
 import { writeSeed, readHerd, readSeedRecords } from './seed.js';
 import { publicName } from '../src/names.js';
+import { hardwareLabel } from '../src/hardware.js';
+import { CLIENT_VERSION, updateSteps } from '../src/version.js';
 import { MODES, modeKey, priorityWords } from '../src/modes.js';
+// ~/.mobpool, or the old ~/.kangaroo-pool folder if this machine already has one (it holds the identity and credit)
+const DATA_ROOT = (fs.existsSync(path.join(os.homedir(), '.kangaroo-pool')) && !fs.existsSync(path.join(os.homedir(), '.mobpool')) ? '.kangaroo-pool' : '.mobpool');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const argv = parseArgs(process.argv.slice(2));
@@ -50,7 +54,7 @@ const DUTY = INTENSITY_SET !== undefined && INTENSITY_SET !== '' && Number.isFin
   ? Math.round(Math.min(1, Math.max(0.05, Number(INTENSITY_SET))) * 100) : MODE.gpuDuty;   // percent
 const EXE = process.platform === 'win32' ? 'rckangaroo.exe' : 'rckangaroo';
 const BIN = path.resolve(argv.bin || process.env.RCK_BIN || path.join(__dirname, 'rckangaroo', 'build', 'bin', EXE));
-const DATA = path.resolve(argv.data || process.env.DATA || path.join(os.homedir(), '.kangaroo-pool', safe(LABEL)));
+const DATA = path.resolve(argv.data || process.env.DATA || path.join(os.homedir(), DATA_ROOT, safe(LABEL)));
 const STATE_SEC = Number(argv['state-sec'] || 300);
 const DP_LOG = argv['dp-log'] || '';   // optional: raw DP lines (with kangaroo index) for gpu/verify-walk.js
 const BANK = !argv['no-bank'] && process.env.NO_BANK !== '1';
@@ -75,6 +79,23 @@ async function api(pathname, body) {
 }
 
 let job, id, child = null, stopping = false, solved = false;
+// card models the binary reports ("GPU 0: NVIDIA GeForce RTX 4080, ..."), cleaned to "RTX 4080";
+// sent with the next submit whenever they change. Never the computer's name.
+const gpuNames = new Map();
+let hardwareSent = '';
+const noteGpu = (line) => {
+  const m = /^GPU (\d+): ([^,\r\n]+),/.exec(line);
+  if (m) gpuNames.set(m[1], m[2]);
+};
+const hardware = () => hardwareLabel('gpu', [...gpuNames.values()]);
+// the pool knows the newest client; say so (at most every 6 hours) when this one is older
+let toldUpdate = 0;
+const checkVersion = (latest) => {
+  if (!(latest > CLIENT_VERSION) || Date.now() - toldUpdate < 6 * 3600e3) return;
+  toldUpdate = Date.now();
+  log(`a newer GPU worker is out (version ${latest}; this is ${CLIENT_VERSION}). It keeps working meanwhile. To update:`);
+  for (const l of updateSteps('gpu', fs.existsSync('/.dockerenv'))) log('  ' + l);
+};
 let queue = readJSON(PENDING_FILE) || [];
 let sent = 0, credited = 0;
 const origin = new Map();   // x of an unsent point -> "gpu kang", to restart walks that merged into another
@@ -100,6 +121,7 @@ function poolInfo() {
     if (GPUS) args.push('-gpu', GPUS);
     execFile(BIN, args, { cwd: path.dirname(BIN), timeout: 120000 }, (err, stdout) => {
       const out = [];
+      for (const line of String(stdout || '').split('\n')) noteGpu(line);
       for (const m of String(stdout || '').matchAll(/^INFO GPU (\d+) kangaroos (\d+) turbo (\d)/gm))
         out.push({ idx: Number(m[1]), kangs: Number(m[2]), turbo: m[3] === '1' });
       resolve(out);
@@ -176,7 +198,7 @@ function queueSync(idx, release = false) {
 }
 
 async function register() {
-  // nothing about you or this machine: the label only names the data folder here
+  // no name: the label only names the data folder here. The card models follow with the first submit.
   const reg = await api('/api/register', { payoutAddress: ADDRESS, kind: 'gpu', dpBits: job.dpBits });
   id = { server: SERVER, target: job.targetX, workerId: reg.workerId, token: reg.token, dpBits: reg.dpBits };
   writeJSON(ID_FILE, id);
@@ -204,6 +226,7 @@ function startChild() {
       if (dpLogFd !== null) dpLogBuf.push(line + '\n');
     } else if (line.trim()) {
       log(`[rck] ${line}`);
+      noteGpu(line);
       const m = /^STATE GPU (\d+) saved /.exec(line);
       if (m && bankOn && !stopping) {
         const idx = Number(m[1]);
@@ -234,7 +257,11 @@ async function sendOnce() {
   if (!queue.length) return;
   const batch = queue.slice(0, 5000);
   try {
-    const r = await api('/api/submit', { workerId: id.workerId, token: id.token, dps: batch });
+    const hw = hardware();
+    const r = await api('/api/submit', { workerId: id.workerId, token: id.token, dps: batch,
+      ...(hw && hw !== hardwareSent ? { hardware: hw } : {}) });
+    if (hw) hardwareSent = hw;
+    checkVersion(r.client);
     queue = queue.slice(batch.length);
     sent += batch.length;
     for (const xHex of r.dead || []) {
@@ -278,12 +305,13 @@ function stop() {
 }
 
 async function main() {
-  log(`kangaroo pool GPU bridge -> ${SERVER}`);
+  log(`mobpool GPU bridge -> ${SERVER}`);
   log(`mode ${MODE.name}: GPUs compute ${DUTY}% of the time${DUTY < 100 ? ' and rest in between' : ''}, CPU side at ${priorityWords(MODE.priority)}`);
   if (!fs.existsSync(BIN)) throw new Error(`GPU binary not found at ${BIN}; build it with gpu/build.sh or pass --bin`);
   if (!ADDRESS) log('no --address: you can contribute, but no payout can reach you');
   job = await api('/api/job');
-  if (job.protocol !== PROTOCOL) throw new Error(`server speaks ${job.protocol}, this client ${PROTOCOL}: update`);
+  if (job.protocol !== PROTOCOL) throw new Error(`server speaks ${job.protocol}, this client ${PROTOCOL}: update (git pull, then gpu/build.sh)`);
+  checkVersion(job.client);
   if (job.solved) { log('puzzle already solved'); return; }
   if (job.dpBits < 14) throw new Error(`this pool's DP level (${job.dpBits}) is below the GPU minimum of 14`);
   id = readJSON(ID_FILE);

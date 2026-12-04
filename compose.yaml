@@ -1,0 +1,53 @@
+# Join mobpool with Docker, from the prebuilt images. Fetch this file from your pool
+# (https://POOL/compose.yaml: it comes with the pool's address in place of the SERVER check
+# below) and put a file named .env next to it; the pool's Download page gives the commands:
+#
+#   ADDRESS=bc1q...            your payout address
+#   MODE=hopper                joey, hopper or bigred
+#   COMPOSE_PROFILES=gpu       gpu (NVIDIA) or cpu
+#   SERVER=https://pool.example   only if this copy came from somewhere else
+#
+# then:   docker compose run --rm gpu selftest   (GPU, once per machine: must end "SELFTEST: PASS")
+#         docker compose up -d
+# update: docker compose up -d --pull always
+#         Run that every hour from cron and updates install themselves. A
+#         container being replaced is stopped first, which hands its walks back to the pool, and
+#         the data volume keeps your identity and credit, so an update loses nothing.
+name: mobpool
+
+services:
+  gpu:
+    image: ghcr.io/knightlie-code/mob-pool-gpu:latest
+    profiles: [gpu]
+    restart: unless-stopped
+    stop_grace_period: 120s      # time to checkpoint and hand the herd back
+    environment:
+      SERVER: ${SERVER:?set SERVER in .env}
+      ADDRESS: ${ADDRESS:-}
+      MODE: ${MODE:-hopper}
+      GPUS: ${GPUS:-}            # empty: every GPU; 01: the first two
+    volumes:
+      - gpu-data:/data
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  cpu:
+    image: ghcr.io/knightlie-code/mob-pool-cpu:latest
+    profiles: [cpu]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      SERVER: ${SERVER:?set SERVER in .env}
+      ADDRESS: ${ADDRESS:-}
+      MODE: ${MODE:-hopper}
+    volumes:
+      - cpu-data:/data
+
+volumes:
+  gpu-data:
+  cpu-data:

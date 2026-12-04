@@ -48,16 +48,20 @@ The binary and the two cubins end up in `gpu/rckangaroo/build/bin/`. CMake uses
 `/usr/local/cuda-12.8` or `/usr/local/cuda` when present, else whatever nvcc it finds; pass
 `-DCMAKE_CUDA_COMPILER=/path/to/nvcc` to `build.sh` to choose.
 
-Docker (Linux with the NVIDIA Container Toolkit, or Docker Desktop on WSL2):
+Docker (Linux with the NVIDIA Container Toolkit, or Docker Desktop on WSL2) needs no build: the
+image is published as `ghcr.io/knightlie-code/mob-pool-gpu`. Use [compose.yaml](../compose.yaml) as the
+main README describes (`COMPOSE_PROFILES=gpu`), then `docker compose run --rm gpu selftest` and
+`docker compose up -d`. To build the image yourself instead:
 
 ```
-docker build -f gpu/Dockerfile -t kangaroo-gpu .
-docker run --rm --gpus all kangaroo-gpu selftest
-docker run -d --name kangaroo-gpu --restart unless-stopped --stop-timeout 120 --gpus all \
-  -v kangaroo-gpu:/data -e SERVER=https://POOL -e ADDRESS=bc1q... -e MODE=hopper kangaroo-gpu
+docker build -f gpu/Dockerfile -t mobpool-gpu .
+docker run --rm --gpus all mobpool-gpu selftest
+docker run -d --name mobpool-gpu --restart unless-stopped --stop-timeout 120 --gpus all \
+  -v mobpool-gpu:/data -e SERVER=https://POOL -e ADDRESS=bc1q... -e MODE=hopper mobpool-gpu
 ```
 
-`docker stop kangaroo-gpu` is Ctrl-C: the herd goes back to the bank. `--stop-timeout` gives it time to.
+`docker compose stop` (or `docker stop mobpool-gpu`) is Ctrl-C: the herd goes back to the bank. The
+stop timeout gives it time to.
 
 ## Self-test: run this before joining
 
@@ -117,7 +121,7 @@ system's: the CPU thread that feeds each card yields to your other programs.
 | `--intensity` | from the mode | share of time each card computes, 0.05 to 1 (`$INTENSITY`) |
 | `--label` | `<hostname>-gpu` | names the data folder on this machine; never sent to the pool |
 | `--gpus` | all | RCKangaroo's `-gpu` list, e.g. `0` or `013` |
-| `--data` | `~/.kangaroo-pool/<label>` | identity, herd checkpoints, unsent points, your receipt |
+| `--data` | `~/.mobpool/<label>` | identity, herd checkpoints, unsent points, your receipt |
 | `--state-sec` | 300 | checkpoint interval |
 | `--bin` | `gpu/rckangaroo/build/bin/rckangaroo` or `$RCK_BIN` | |
 | `--bank-sync-min` | 60 | how often each GPU's herd is copied to the pool's herd bank |
@@ -159,7 +163,7 @@ statement of your credit, which `tools/audit.js` checks against the point log af
 
 ```
 node gpu/pool-bridge.js ... --no-bank --state-sec 20                # run a while, Ctrl-C
-cp ~/.kangaroo-pool/my-rig/herd-XXXX-gpu0.state /tmp/before.state
+cp ~/.mobpool/my-rig/herd-XXXX-gpu0.state /tmp/before.state
 node gpu/pool-bridge.js ... --no-bank --dp-log /tmp/run.log         # resume, let it run, Ctrl-C
 node gpu/verify-walk.js --state /tmp/before.state --log /tmp/run.log --pub <targetPub from /api/job> --gpu 0
 ```

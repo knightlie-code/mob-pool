@@ -1,5 +1,5 @@
 {
-  "name": "pooled-kangaroo",
+  "name": "mobpool",
   "version": "0.1.0",
   "type": "module",
   "description": "Pooled Pollard-kangaroo solver for exposed-pubkey Bitcoin puzzles (#140)",

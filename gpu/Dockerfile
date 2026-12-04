@@ -1,10 +1,11 @@
-# GPU worker image: builds the RCKangaroo fork and runs gpu/pool-bridge.js.
-# Build from the repository root:
-#   docker build -f gpu/Dockerfile -t kangaroo-pool-gpu .
+# GPU worker image: builds the RCKangaroo fork and runs gpu/pool-bridge.js. Published as
+# ghcr.io/knightlie-code/mob-pool-gpu (see compose.yaml and .github/workflows/images.yml).
+# To build it yourself, from the repository root:
+#   docker build -f gpu/Dockerfile -t mobpool-gpu .
 # Self-test (needs the NVIDIA Container Toolkit), then join:
-#   docker run --rm --gpus all kangaroo-pool-gpu selftest
+#   docker run --rm --gpus all mobpool-gpu selftest
 #   docker run -d --gpus all --stop-timeout 120 -v kpool:/data -e SERVER=https://pool.example \
-#     -e ADDRESS=bc1q... -e MODE=hopper kangaroo-pool-gpu
+#     -e ADDRESS=bc1q... -e MODE=hopper mobpool-gpu
 # MODE is joey, hopper or bigred (INTENSITY overrides it). `docker stop` hands the herd back.
 # The herd checkpoint lives in /data, so keep that volume between runs.
 

@@ -50,7 +50,7 @@ bool RCGpuKang::Prepare(EcPoint _PntToSolve, int _Range, int _DP, EcJMP* _EcJump
 	if (err != cudaSuccess)
 		return false;
 
-	// kangaroo-pool fork: the turbo cubins only run on sm_89/sm_120, so other
+	// mobpool fork: the turbo cubins only run on sm_89/sm_120, so other
 	// cards skip them and use the reference kernels; look next to the binary first
 	if (sm_inv_cnt)
 	{
@@ -508,7 +508,7 @@ bool RCGpuKang::Start()
 
 	RndPnts = (TPointPriv*)malloc(KangCnt * 96);
 
-	// kangaroo-pool fork: continue a checkpointed herd instead of spawning a new one
+	// mobpool fork: continue a checkpointed herd instead of spawning a new one
 	Resumed = false;
 	KernelFailed = false;
 	if (StatePath[0] && LoadState())
@@ -588,7 +588,7 @@ bool RCGpuKang::Start()
 		return false;
 	cudaMemset(Kparams.dbg_buf, 0, 1024);
 	cudaMemset(Kparams.LoopTable, 0, KangCnt * MD_LEN * sizeof(u64));
-	// kangaroo-pool fork: continue walks from the pool's herd bank where we have them
+	// mobpool fork: continue walks from the pool's herd bank where we have them
 	if (SeedPath[0])
 		LoadSeed();
 	return true;
@@ -709,13 +709,13 @@ void RCGpuKang::Execute()
 
 		DoRestartKangs();
 
-		if (SaveReq) //kangaroo-pool fork: consistent point, between batches
+		if (SaveReq) //mobpool fork: consistent point, between batches
 		{
 			SaveState();
 			SaveReq = false;
 		}
 
-		if (gPoolDuty < 100) //kangaroo-pool fork: effort modes; rest in proportion to the batch just run
+		if (gPoolDuty < 100) //mobpool fork: effort modes; rest in proportion to the batch just run
 		{
 			u64 rest = (GetTickCount64() - t1) * (100 - gPoolDuty) / gPoolDuty;
 			while (rest && !StopFlag) //short naps, so a stop request is still seen quickly
@@ -754,13 +754,13 @@ void RCGpuKang::Execute()
 		
 	}
 
-	if (StatePath[0] && !KernelFailed && !gBridgeLost) //kangaroo-pool fork
+	if (StatePath[0] && !KernelFailed && !gBridgeLost) //mobpool fork
 		SaveState();
 	Release();
 }
 
 /////////////////////////////////////////////////////////////////////////////
-// kangaroo-pool fork: herd checkpoint
+// mobpool fork: herd checkpoint
 //
 // File: header, then KangCnt*64 bytes of x/y (first two thirds of L2), KangCnt*32
 // bytes of signed distances, and the L1S2 flag words. The loop-detection table
@@ -850,7 +850,7 @@ bool RCGpuKang::SaveState()
 	return ok;
 }
 
-// kangaroo-pool fork: walks from the pool's herd bank.
+// mobpool fork: walks from the pool's herd bank.
 // File: header, then `count` records of x[32] y[32] (affine point, little-endian
 // limbs), d[24] (192-bit two's complement distance), type, flag (2-cycle), pad[6].
 // Tame records fill tame slots and wild records wild slots, in order; the rest of

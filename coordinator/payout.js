@@ -1,20 +1,20 @@
 // The payout rules, in one place. The pool uses them for its live preview and for the real
 // payout; tools/audit.js uses the same code to recheck it. Amounts are integer satoshis.
 //
-//   8/14 of the prize  the cracker: the workers whose two points collided, split evenly
-//   4/14               everyone, in proportion to credited work
-//   2/14 + the rest    the pool operator, who also pays the transaction fee out of it
+//   60% (8.4 BTC)       the cracker: the workers whose two points collided, split evenly
+//   30% (4.2 BTC)       everyone, in proportion to credited work
+//   10% (1.4 BTC) + rest the pool operator, who also pays the transaction fee out of it
 //
 // Work is grouped by payout address (one person may run many workers). An address whose share
-// of the 4/14 would be under MIN_PAYOUT_SATS is left out and that share goes to everyone else, in
+// of the 30% would be under MIN_PAYOUT_SATS is left out and that share goes to everyone else, in
 // proportion to work. A worker without a valid mainnet address cannot be paid: its work is left
-// out of the division the same way, and a cracker share it would have had joins the 4/14 pot.
+// out of the division the same way, and a cracker share it would have had joins the 30% pot.
 
 import crypto from 'crypto';
 
 export const PRIZE_SATS = 1_400_000_000n;      // 14 BTC
 export const MIN_PAYOUT_SATS = 10_000n;        // 0.0001 BTC
-export const SPLIT = { cracker: 8n, pool: 4n, operator: 2n, of: 14n };
+export const SPLIT = { cracker: 6n, pool: 3n, operator: 1n, of: 10n };
 
 // ---- addresses ----
 

@@ -10,6 +10,7 @@
 
 import { makeContext, Herd, cryptoRandomBig, dHex, xKey, dpLevel, PROTOCOL, TAME, WILD } from '/src/rck.js';
 import { bankTake, bankSync, bankCheck } from '/src/bank-client.js';
+import { CLIENT_VERSION } from '/src/version.js';
 
 const N_TAME = 12, N_WILD = 24;
 const SYNC_MS = 60000;
@@ -50,7 +51,8 @@ async function run({ server, job, creds, profile, intensity, checkpoint }) {
     origin.set(x, dp.i);
   };
 
-  let jumps = 0, solvedNow = false;
+  let jumps = 0, solvedNow = false, hardwareSent = !profile.hardware;   // restated once per visit
+  let toldUpdate = false;
   const t0 = performance.now();
 
   async function register() {
@@ -105,7 +107,9 @@ async function run({ server, job, creds, profile, intensity, checkpoint }) {
     if (!pending.length) return null;
     const batch = pending.slice(0, 2000);
     const r = await post(server, '/api/submit', { workerId: creds.workerId, token: creds.token,
-      dps: batch.map(({ x, d, t }) => ({ x, d, t })) });
+      dps: batch.map(({ x, d, t }) => ({ x, d, t })), ...(hardwareSent ? {} : { hardware: profile.hardware }) });
+    hardwareSent = true;
+    if (r.client > CLIENT_VERSION && !toldUpdate) { toldUpdate = true; self.postMessage({ type: 'update', version: r.client }); }
     pending = pending.slice(batch.length);
     credited += r.credited || 0;
     if (r.receipt) self.postMessage({ type: 'receipt', receipt: r.receipt });

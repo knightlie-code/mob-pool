@@ -1,4 +1,4 @@
-// CPU emulator for the kangaroo-pool fork: a fake CUDA runtime so the fork's
+// CPU emulator for the mobpool fork: a fake CUDA runtime so the fork's
 // host code (pool mode, checkpointing, DP stream) can run end to end on a
 // machine without an NVIDIA GPU. Device memory is host memory; the kernels are
 // CPU ports of RCGpuCore.cu (kernels_cpu.cpp). Test-only, never shipped.
