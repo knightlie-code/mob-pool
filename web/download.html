@@ -57,6 +57,13 @@ h3:first-child{margin-top:4px}
 .addr:focus{outline:2px solid var(--accent);outline-offset:1px}
 .bad{color:var(--crit)}
 .nw{white-space:nowrap}
+.lbl{margin:12px 0 6px}
+.lbl b{font-weight:600}
+.way{background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:14px 14px 4px;margin:0 0 12px}
+.way h4{font-family:var(--display);font-weight:600;font-size:15px;margin:0 0 4px}
+.way p{margin:0 0 10px;color:var(--muted);font-size:14px}
+.way p.lbl{margin:10px 0 6px}
+.way pre{background:var(--bg)}
 .how{margin:0 0 12px;padding-left:20px;color:var(--muted)}
 .how li{margin:0 0 5px}
 .how b{color:var(--ink);font-weight:600}
@@ -65,7 +72,7 @@ h3:first-child{margin-top:4px}
 .opt td:first-child{white-space:nowrap}
 .opt td:first-child code{white-space:nowrap}
 .opt .env code{color:var(--muted)}
-@media (max-width:560px){.opt.cmds thead{display:none}.opt.cmds tr,.opt.cmds td{display:block}.opt.cmds td:first-child{border-bottom:0;padding-bottom:0}}
+@media (max-width:560px){.opt.cmds thead{display:none}.opt.cmds tr,.opt.cmds td{display:block}.opt.cmds td:first-child{border-bottom:0;padding-bottom:0}.opt.cmds td:first-child code{white-space:normal}}
 </style>
 </head>
 <body>
@@ -147,15 +154,31 @@ contribute, but nothing can be paid to you. Check it twice: a mistyped address c
     <h3>NVIDIA GPU</h3>
     <p class="step">Thousands of times faster than the CPU. Install
     <a href="https://www.docker.com/products/docker-desktop/">Docker Desktop</a> and start it, then paste
-    these into PowerShell one at a time. The second must end with <code>SELFTEST: PASS</code>:</p>
+    each of these into PowerShell and press Enter.</p>
+    <p class="lbl"><b>1. Set it up</b> (once):</p>
     <div class="cmd"><pre><code data-c="win-setup"></code></pre></div>
-    <div class="cmd"><pre><code data-c="selftest"></code></pre></div>
-    <p class="step">With more than one card, test each one: add <code class="nw">--gpus 1</code> to that line for the
-    second card, <code class="nw">--gpus 2</code> for the third, and so on. The worker then uses them all.</p>
-    <div class="cmd"><pre><code data-c="up"></code></pre></div>
-    <p class="note">It runs in the background and starts again with Docker. In the <code>mobpool</code>
-    folder, <code>docker compose stop</code> stops it and hands your walks back, and
-    <code>docker compose up -d --pull always</code> updates it.</p>
+    <p class="lbl"><b>2. Test the card</b> (once). It must end with <code>SELFTEST: PASS</code>:</p>
+    <div class="cmd"><pre><code data-c="win-selftest"></code></pre></div>
+    <p class="lbl">With more than one card, test each one: add <code class="nw">--gpus 1</code> to that line
+    for the second card, <code class="nw">--gpus 2</code> for the third, and so on. The worker uses them all.</p>
+    <p class="lbl"><b>3. Run it</b>, one of two ways:</p>
+    <div class="way">
+      <h4>In this window</h4>
+      <p>You see everything it does. To stop it, press <kbd>Ctrl-C</kbd> once and wait until PowerShell is back: it hands your walks back first. The same line starts it again, with any update. Closing the window without <kbd>Ctrl-C</kbd> leaves it running in the background.</p>
+      <div class="cmd"><pre><code data-c="win-fg"></code></pre></div>
+    </div>
+    <div class="way">
+      <h4>In the background</h4>
+      <p>Keeps working after you close the window, and starts again with Docker Desktop. Windows has no hourly update for it: when its log says a newer worker is out, run this line again.</p>
+      <div class="cmd"><pre><code data-c="win-bg"></code></pre></div>
+    </div>
+    <p class="lbl"><b>Either way</b>, from any PowerShell window:</p>
+    <p class="lbl">Watch it work (<kbd>Ctrl-C</kbd> stops the watching, not the worker):</p>
+    <div class="cmd"><pre><code data-c="win-logs"></code></pre></div>
+    <p class="lbl">Check that it is running:</p>
+    <div class="cmd"><pre><code data-c="win-ps"></code></pre></div>
+    <p class="lbl">Stop it (it hands your walks back):</p>
+    <div class="cmd"><pre><code data-c="win-stop"></code></pre></div>
   </div>
 
   <div id="p-linux" hidden>
@@ -169,18 +192,31 @@ contribute, but nothing can be paid to you. Check it twice: a mistyped address c
     <h3>NVIDIA GPU</h3>
     <p class="step">Thousands of times faster than the CPU. Needs <a href="https://docs.docker.com/engine/install/">Docker</a>
     and the <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html">NVIDIA
-    Container Toolkit</a>. Then paste these one at a time. The second must end with
-    <code>SELFTEST: PASS</code>, and the last one installs updates every hour:</p>
+    Container Toolkit</a>. Then paste each of these into a terminal and press Enter.</p>
+    <p class="lbl"><b>1. Set it up</b> (once):</p>
     <div class="cmd"><pre><code data-c="linux-setup"></code></pre></div>
-    <div class="cmd"><pre><code data-c="selftest"></code></pre></div>
-    <p class="step">With more than one card, test each one: add <code class="nw">--gpus 1</code> to that line for the
-    second card, <code class="nw">--gpus 2</code> for the third, and so on. The worker then uses them all.</p>
-    <div class="cmd"><pre><code data-c="up"></code></pre></div>
-    <div class="cmd"><pre><code data-c="cron"></code></pre></div>
-    <p class="note">It runs in the background and starts again with Docker. In <code>~/mobpool</code>,
-    <code>docker compose stop</code> stops it and hands your walks back, but the hourly update starts it
-    again within the hour. To keep it stopped, also remove that line with
-    <code>crontab -l | grep -v mobpool | crontab -</code>. More in <a href="#docker">Docker commands</a>.</p>
+    <p class="lbl"><b>2. Test the card</b> (once). It must end with <code>SELFTEST: PASS</code>:</p>
+    <div class="cmd"><pre><code data-c="lx-selftest"></code></pre></div>
+    <p class="lbl">With more than one card, test each one: add <code class="nw">--gpus 1</code> to that line
+    for the second card, <code class="nw">--gpus 2</code> for the third, and so on. The worker uses them all.</p>
+    <p class="lbl"><b>3. Run it</b>, one of two ways:</p>
+    <div class="way">
+      <h4>In this window</h4>
+      <p>You see everything it does. To stop it, press <kbd>Ctrl-C</kbd> once and wait for the prompt: it hands your walks back first. The same line starts it again, with any update. It also turns off the hourly update of the other way. Closing the window without <kbd>Ctrl-C</kbd> leaves it running in the background.</p>
+      <div class="cmd"><pre><code data-c="lx-fg"></code></pre></div>
+    </div>
+    <div class="way">
+      <h4>In the background, updating itself</h4>
+      <p>Keeps working after you close the window and after a restart, and installs updates by itself every hour.</p>
+      <div class="cmd"><pre><code data-c="lx-bg"></code></pre></div>
+    </div>
+    <p class="lbl"><b>Either way</b>, from any terminal window:</p>
+    <p class="lbl">Watch it work (<kbd>Ctrl-C</kbd> stops the watching, not the worker):</p>
+    <div class="cmd"><pre><code data-c="lx-logs"></code></pre></div>
+    <p class="lbl">Check that it is running:</p>
+    <div class="cmd"><pre><code data-c="lx-ps"></code></pre></div>
+    <p class="lbl">Stop it, and its hourly update (it hands your walks back):</p>
+    <div class="cmd"><pre><code data-c="lx-stop"></code></pre></div>
   </div>
 
   <div id="p-source" hidden>
@@ -211,7 +247,7 @@ contribute, but nothing can be paid to you. Check it twice: a mistyped address c
   <li><b>Windows line:</b> stop it, then run the line again with the setting before <code>irm</code>,
   like <code>$env:CORES='4'; &hellip; irm &hellip;</code>.</li>
   <li><b>Docker:</b> add a line to the <code>.env</code> file in the <code>mobpool</code> folder, then
-  <code>docker compose up -d</code>. On Linux <code>echo GPUS=0 &gt;&gt; .env</code>, in PowerShell
+  <code>docker compose up -d --pull always</code>. On Linux <code>echo GPUS=0 &gt;&gt; .env</code>, in PowerShell
   <code>Add-Content .env GPUS=0</code>.</li>
   <li><b>From source:</b> as an option, like <code class="nw">--cores 4</code>.</li>
 </ul>
@@ -271,7 +307,7 @@ contribute, but nothing can be paid to you. Check it twice: a mistyped address c
 </div>
 
 <h3>Self-test</h3>
-<p class="step">After <code>selftest</code> in Docker (<code>docker compose run --rm gpu selftest --gpus 1</code>),
+<p class="step">After <code>selftest</code> in Docker (<code>docker compose run --rm --pull always gpu selftest --gpus 1</code>),
 or after <code>node gpu/selftest.js</code>:</p>
 <div class="tablewrap">
 <table class="opt">
@@ -292,21 +328,32 @@ or after <code>node gpu/selftest.js</code>:</p>
 </div>
 
 <h3 id="docker">Docker commands</h3>
-<p class="step">In the <code>mobpool</code> folder:</p>
+<p class="step">For the NVIDIA GPU worker in Docker. Run them in the <code>mobpool</code> folder
+(<code>cd ~/mobpool</code>, or <code>cd $HOME\mobpool</code> in PowerShell); the Run it steps above
+have them ready to copy.</p>
 <div class="tablewrap">
 <table class="opt cmds">
   <thead><tr><th>Command</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr><td><code>docker compose logs -f</code></td><td>Shows it working: its mode when it starts, then the
-      cards' speed. <kbd>Ctrl-C</kbd> stops the watching, not the worker.</td></tr>
+    <tr><td><code>docker compose run --rm <span class="nw">--pull always</span> gpu selftest</code></td><td>Tests the first card;
+      add <code class="nw">--gpus 1</code> for the second, and so on. It must end with
+      <code>SELFTEST: PASS</code>.</td></tr>
+    <tr><td><code>docker compose up <span class="nw">--pull always</span></code></td><td>Runs it in this window, after fetching any
+      update. <kbd>Ctrl-C</kbd> once stops it and hands your walks back.</td></tr>
+    <tr><td><code>docker compose up -d <span class="nw">--pull always</span></code></td><td>Runs it in the background, after fetching
+      any update. It keeps running when you close the window and starts again with Docker. Run it again to
+      update, or to apply a change to <code>.env</code>.</td></tr>
+    <tr><td><code>docker compose logs -f <span class="nw">--tail 50</span></code></td><td>Shows it working: the version and mode it
+      started with, then the cards' speed. <kbd>Ctrl-C</kbd> stops the watching, not the worker.</td></tr>
     <tr><td><code>docker compose ps</code></td><td>Shows whether it is running.</td></tr>
-    <tr><td><code>docker compose stop</code></td><td>Stops it and hands your walks back. On Linux the hourly
-      update starts it again within the hour; to keep it stopped, also run the next command.</td></tr>
-    <tr><td><code>crontab -l | grep -v mobpool | crontab -</code></td><td>Linux: removes the hourly update.
-      Paste the update line from the Linux tab again to turn it back on.</td></tr>
-    <tr><td><code>docker compose up -d</code></td><td>Starts it again, and applies changes to
-      <code>.env</code>.</td></tr>
-    <tr><td><code>docker compose up -d --pull always</code></td><td>Updates it.</td></tr>
+    <tr><td><code>docker compose stop</code></td><td>Stops it and hands your walks back. On Linux with the
+      hourly update on, that starts it again within the hour, so also run the next command.</td></tr>
+    <tr><td><code>crontab -l | grep -v mobpool | crontab -</code></td><td>Linux: turns the hourly update
+      off.</td></tr>
+    <tr><td><code>crontab -l | grep mobpool</code></td><td>Linux: shows the hourly update line if it is on,
+      and nothing if it is off. The background line in the Linux tab turns it on.</td></tr>
+    <tr><td><code>docker compose down</code></td><td>Stops it and removes the container. Your identity,
+      credit and walks stay in the data volume for the next start.</td></tr>
   </tbody>
 </table>
 </div>
@@ -360,6 +407,7 @@ const okAddr = (a) => /^bc1[02-9ac-hj-np-z]{8,87}$/.test(a) || /^[13][1-9A-HJ-NP
 let mode = 'hopper', addr = '';
 
 const flags = () => `--server ${O} --mode ${mode}${addr ? ` --address ${addr}` : ''}`;
+const CRON_OFF = 'crontab -l 2>/dev/null | grep -v mobpool | crontab -';   // removes the hourly update line
 const CMD = {
   'sh': () => `curl -fsSL ${O}/install.sh | MODE=${mode}${addr ? ` ADDRESS=${addr}` : ''} sh`,
   'ps': () => `$env:MODE='${mode}'; ${addr ? `$env:ADDRESS='${addr}'; ` : ''}irm ${O}/install.ps1 | iex`,
@@ -367,10 +415,19 @@ const CMD = {
     `Set-Content .env "MODE=${mode}\`n${addr ? `ADDRESS=${addr}\`n` : ''}COMPOSE_PROFILES=gpu"`,
   'linux-setup': () => `mkdir -p ~/mobpool && cd ~/mobpool && curl -fsSLO ${O}/compose.yaml && ` +
     `printf 'MODE=${mode}\\n${addr ? `ADDRESS=${addr}\\n` : ''}COMPOSE_PROFILES=gpu\\n' > .env`,
-  'selftest': () => 'docker compose run --rm gpu selftest',
-  'up': () => 'docker compose up -d',
-  'cron': () => '(crontab -l 2>/dev/null | grep -v mobpool; echo "17 * * * * cd $HOME/mobpool && ' +
-    'PATH=/usr/local/bin:/usr/bin:/bin:/snap/bin docker compose up -d --pull always --quiet-pull") | crontab -',
+  'win-selftest': () => 'cd $HOME\\mobpool; docker compose run --rm --pull always gpu selftest',
+  'win-fg': () => 'cd $HOME\\mobpool; docker compose up --pull always',
+  'win-bg': () => 'cd $HOME\\mobpool; docker compose up -d --pull always',
+  'win-logs': () => 'cd $HOME\\mobpool; docker compose logs -f --tail 50',
+  'win-ps': () => 'cd $HOME\\mobpool; docker compose ps',
+  'win-stop': () => 'cd $HOME\\mobpool; docker compose stop',
+  'lx-selftest': () => 'cd ~/mobpool && docker compose run --rm --pull always gpu selftest',
+  'lx-fg': () => `cd ~/mobpool && { ${CRON_OFF}; docker compose up --pull always; }`,
+  'lx-bg': () => 'cd ~/mobpool && docker compose up -d --pull always && (crontab -l 2>/dev/null | grep -v mobpool; ' +
+    'echo "17 * * * * cd $HOME/mobpool && PATH=/usr/local/bin:/usr/bin:/bin:/snap/bin docker compose up -d --pull always --quiet-pull") | crontab -',
+  'lx-logs': () => 'cd ~/mobpool && docker compose logs -f --tail 50',
+  'lx-ps': () => 'cd ~/mobpool && docker compose ps',
+  'lx-stop': () => `cd ~/mobpool && docker compose stop; ${CRON_OFF}`,
   'src-build': () => 'git clone https://github.com/knightlie-code/mob-pool && cd mob-pool && gpu/build.sh',
   'src-selftest': () => 'node gpu/selftest.js',
   'src-gpu': () => `node gpu/pool-bridge.js ${flags()}`,

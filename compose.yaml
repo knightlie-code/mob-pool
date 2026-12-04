@@ -10,12 +10,15 @@
 #   INTENSITY=0.8              share of the time spent working, 0.05 to 1; empty: from MODE
 #   SERVER=https://pool.example   only if this copy came from somewhere else
 #
-# then:   docker compose run --rm gpu selftest   (GPU, once per machine: must end "SELFTEST: PASS")
-#         docker compose up -d
-# update: docker compose up -d --pull always
-#         Run that every hour from cron and updates install themselves. A
-#         container being replaced is stopped first, which hands its walks back to the pool, and
-#         the data volume keeps your identity and credit, so an update loses nothing.
+# then:   docker compose run --rm --pull always gpu selftest   (GPU, once per card: must end "SELFTEST: PASS";
+#                                                            add --gpus 1 for the second card, and so on)
+#         docker compose up --pull always      runs it in this window; Ctrl-C once stops it
+#      or docker compose up -d --pull always   runs it in the background
+# watch:  docker compose logs -f --tail 50     stop: docker compose stop
+# update: start it again the same way. On Linux the Download page's cron line runs the background
+#         line every hour, so updates install themselves. A container being replaced is stopped
+#         first, which hands its walks back to the pool, and the data volume keeps your identity
+#         and credit, so an update loses nothing.
 name: mobpool
 
 services:

@@ -115,7 +115,7 @@ async function main() {
   // the chip's model, like "Apple M4" or "AMD Ryzen 9 7950X", for the leaderboard; never the computer's name
   const hardware = hardwareLabel('cpu', os.cpus()[0]?.model || '');
   let hardwareSent = false;
-  console.log(`worker "${C.label}" -> ${C.server}  data=${C.data}`);
+  console.log(`mobpool CPU worker v${CLIENT_VERSION} -> ${C.server}  data=${C.data}`);
   console.log(`  mode ${C.mode.name}: ${C.cores} of ${C.nCpu} cores, ${speed}, ${priorityWords(C.mode.priority)}`);
   if (!C.address) console.log('  (no --address given: you can still contribute, but no payout can reach you)');
   lowerPriority(C.mode.priority);   // before any walking; on Linux the core threads inherit it

@@ -305,7 +305,7 @@ function stop() {
 }
 
 async function main() {
-  log(`mobpool GPU bridge -> ${SERVER}`);
+  log(`mobpool GPU worker v${CLIENT_VERSION} -> ${SERVER}`);
   log(`mode ${MODE.name}: GPUs compute ${DUTY}% of the time${DUTY < 100 ? ' and rest in between' : ''}, CPU side at ${priorityWords(MODE.priority)}`);
   if (!fs.existsSync(BIN)) throw new Error(`GPU binary not found at ${BIN}; build it with gpu/build.sh or pass --bin`);
   if (!ADDRESS) log('no --address: you can contribute, but no payout can reach you');

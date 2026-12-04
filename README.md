@@ -79,12 +79,14 @@ COMPOSE_PROFILES=gpu
 with `SELFTEST: PASS`:
 
 ```
-docker compose run --rm gpu selftest
+docker compose run --rm --pull always gpu selftest
 ```
 
-Then join with `docker compose up -d`. `docker compose stop` hands the walks back, like Ctrl-C, and
-`docker compose up -d --pull always` updates it. The Download page has the same steps as ready-made
-commands, plus a cron line that updates every hour. The images are built from this repository by
+That tests the first card; add `--gpus 1` for the second, and so on. Then join with
+`docker compose up --pull always` to watch it in the window (Ctrl-C once stops it and hands the walks
+back), or `docker compose up -d --pull always` to run it in the background (`docker compose logs -f`
+watches it, `docker compose stop` stops it). Either line fetches any update as it starts. The Download
+page has the same steps as ready-made commands, plus a cron line that updates every hour. The images are built from this repository by
 [.github/workflows/images.yml](.github/workflows/images.yml) whenever the client version goes up.
 
 **NVIDIA GPU.** Linux or Windows with the NVIDIA driver and CUDA Toolkit 12.x (12.8 for RTX 50xx):
@@ -118,8 +120,8 @@ next person to start continues them, so stopping early wastes nothing. Points yo
 stay credited to you.
 
 **Updating.** The one-line installers update the worker themselves while it runs. Other workers print a
-notice when the pool has a newer version and keep working meanwhile. Docker: `docker compose up -d
---pull always` in your folder. From a clone: stop the worker, `git pull`, and start it again (GPU: run
+notice when the pool has a newer version and keep working meanwhile. Docker: start it again with
+`--pull always`, as above. From a clone: stop the worker, `git pull`, and start it again (GPU: run
 `gpu/build.sh` and the self-test first). Stopping hands your walks back and your data keeps your credit,
 so an update loses nothing. The browser page updates when you reload it.
 

@@ -50,8 +50,8 @@ The binary and the two cubins end up in `gpu/rckangaroo/build/bin/`. CMake uses
 
 Docker (Linux with the NVIDIA Container Toolkit, or Docker Desktop on WSL2) needs no build: the
 image is published as `ghcr.io/knightlie-code/mob-pool-gpu`. Use [compose.yaml](../compose.yaml) as the
-main README describes (`COMPOSE_PROFILES=gpu`), then `docker compose run --rm gpu selftest` and
-`docker compose up -d`. To build the image yourself instead:
+main README describes (`COMPOSE_PROFILES=gpu`), then `docker compose run --rm --pull always gpu selftest`
+(once per card: `--gpus 1` for the second) and `docker compose up -d --pull always`. To build the image yourself instead:
 
 ```
 docker build -f gpu/Dockerfile -t mobpool-gpu .
