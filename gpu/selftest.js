@@ -69,6 +69,19 @@ function binaryPid(dataDir) {
   } catch { return 0; }
 }
 
+// Whether a process is still running. One that exited but was never reaped still answers
+// kill(pid, 0): in Docker the GPU binary, orphaned by the crashed bridge, goes to PID 1, which is
+// this script, and node never reaps a process it did not start. So a zombie counts as gone.
+function running(pid) {
+  try { process.kill(pid, 0); } catch { return false; }
+  try {
+    const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    return st.slice(st.lastIndexOf(')') + 2)[0] !== 'Z';
+  } catch { /* no /proc here: ask ps */ }
+  try { return !/^Z/.test(execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).trim()); }
+  catch { return false; }
+}
+
 async function attempt(dir, port) {
   const server = `http://localhost:${port}`;
   const get = async (p) => (await fetch(server + p)).json();
@@ -136,8 +149,8 @@ async function attempt(dir, port) {
   b2.kill('SIGKILL');
   await b2.done;
   const t3 = Date.now();
-  while (pid && Date.now() - t3 < 120000) { try { process.kill(pid, 0); await wait(200); } catch { break; } }
-  r.binaryExited = !!pid && Date.now() - t3 < 120000;
+  while (pid && running(pid) && Date.now() - t3 < 120000) await wait(200);
+  r.binaryExited = !!pid && !running(pid);
   r.noCheckpointAfterCrash = stateBefore > 0 && fs.existsSync(statePath) && fs.statSync(statePath).mtimeMs === stateBefore;
   r.seedCopied = fs.existsSync(seedCopy);
 

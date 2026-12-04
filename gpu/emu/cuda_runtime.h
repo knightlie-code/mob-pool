@@ -33,7 +33,9 @@ inline cudaError_t cudaMemcpy(void* d, const void* s, size_t n, cudaMemcpyKind) 
 inline cudaError_t cudaMemset(void* d, int v, size_t n) { memset(d, v, n); return cudaSuccess; }
 inline cudaError_t cudaSetDevice(int) { return cudaSuccess; }
 inline cudaError_t cudaSetDeviceFlags(unsigned) { return cudaSuccess; }
-inline cudaError_t cudaGetDeviceCount(int* n) { *n = 1; return cudaSuccess; }
+// RCK_EMU_GPUS=2 pretends to be a machine with two cards (they share the same jump tables, which hold
+// the same values on every card), to test the multi-GPU path
+inline cudaError_t cudaGetDeviceCount(int* n) { const char* s = getenv("RCK_EMU_GPUS"); int k = s ? atoi(s) : 1; *n = k > 0 ? k : 1; return cudaSuccess; }
 inline cudaError_t cudaRuntimeGetVersion(int* v) { *v = 12080; return cudaSuccess; }
 inline cudaError_t cudaDriverGetVersion(int* v) { *v = 12080; return cudaSuccess; }
 inline cudaError_t cudaDeviceSetLimit(int, size_t) { return cudaSuccess; }

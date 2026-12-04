@@ -136,6 +136,37 @@ const startPool = async (port, data, extra = {}) => {
     'a hardware string with a computer name in it: only the card models are kept', JSON.parse(after)[reg2.workerId].hardware);
 }
 
+// ---- one leaderboard row per payout address, and "your total" for an address ----
+// Two machines pay to the same address (one wrote it in lower case), a third pays elsewhere.
+{
+  const grp = path.join(dir, 'grp'), w = ['w_111111111111', 'w_222222222222', 'w_333333333333'];
+  fs.mkdirSync(grp, { recursive: true });
+  const rec = (id, payoutAddress, kind, hardware, created) => ({ id, tokenHash: 'x', payoutAddress, kind, hardware, dpBits: 8, spot: 0, strikes: 0, created });
+  fs.writeFileSync(path.join(grp, 'workers.json'), JSON.stringify({
+    [w[0]]: rec(w[0], A[0], 'cpu', 'Apple M4', 1),
+    [w[1]]: rec(w[1], A[0].toLowerCase(), 'gpu', 'RTX 4090', 2),
+    [w[2]]: rec(w[2], A[1], 'cpu', 'Apple M4', 3) }));
+  fs.writeFileSync(path.join(grp, 'dps.log'), [[w[0], 8], [w[0], 8], [w[1], 10], [w[2], 8]]
+    .map(([id, dp], i) => `${(i + 1).toString(16).padStart(32, '0')} ${i % 2} ${100 + i} ${id} ${dp}\n`).join(''));
+  const p = await startPool(8194, grp);
+  try {
+    const at = (u, b) => fetch('http://localhost:8194' + u, b && { method: 'POST', body: JSON.stringify(b) });
+    const credits = await (await at('/api/ledger/credits')).json();
+    const work = (id) => Number(credits.workers.find((x) => x.id === id)?.work || 0);
+    const lb = (await (await at('/api/leaderboard')).json()).workers;
+    const row = lb.find((r) => r.count === 2);
+    ok(lb.length === 2 && !!row && row.shares === work(w[0]) + work(w[1]) && work(w[1]) > 0 && row.name === publicName(w[0])
+      && row.machines?.length === 2 && lb.every((r) => !('script' in r)),
+      'the leaderboard has one row per payout address, adding up its machines', row && `${row.count} machines, ${row.shares} jumps`);
+    const tot = await (await at('/api/address', { address: A[0].toLowerCase() })).json();
+    ok(tot.count === 2 && tot.shares === row?.shares && tot.name === row?.name && !JSON.stringify(tot).toLowerCase().includes(A[0].toLowerCase()),
+      '"your total" adds up every machine paying to the address, and never echoes the address');
+    const none = await (await at('/api/address', { address: A[3] })).json();
+    ok((await at('/api/address', { address: 'not-an-address' })).status === 400 && none.count === 0 && none.shares === 0,
+      'an address with no work has a zero total; a malformed one is refused');
+  } finally { p.kill('SIGINT'); await p.done; }
+}
+
 // ---- the books, end to end ----
 const PORT = 8193, SERVER = `http://localhost:${PORT}`;
 const srv = spawn(process.execPath, ['coordinator/server.js'], { cwd: ROOT, stdio: 'pipe',
@@ -145,13 +176,13 @@ await new Promise((r) => srv.stdout.on('data', (d) => /listening/.test(d) && r()
 const get = async (u, h = {}) => fetch(SERVER + u, { headers: h });
 
 ok((await get('/api/ledger/log')).status === 403, 'before a solve the point log is not published');
-// a third worker pays to the first one's address (in lower case): the same contributor, on another machine
-const workersRun = [0, 1, 2].map((i) => {
-  const w = spawn(process.execPath, ['worker/cli.js', '--server', SERVER, '--address', i === 2 ? A[0].toLowerCase() : A[i],
+const startWorker = (i, address) => {
+  const w = spawn(process.execPath, ['worker/cli.js', '--server', SERVER, '--address', address,
     '--label', `t${i}`, '--cores', '2', '--data', path.join(dir, `w${i}`)], { cwd: ROOT, stdio: 'ignore' });
   w.done = new Promise((r) => w.on('exit', r));   // they stop on their own once the pool solves
   return w;
-});
+};
+const workersRun = [startWorker(0, A[0]), startWorker(1, A[1])];
 const t0 = Date.now();
 let s;
 while (Date.now() - t0 < 180000) {
@@ -196,22 +227,6 @@ ok(hist.t.length >= 3 && hist.work.every((x, i) => !i || x >= hist.work[i - 1]) 
 ok(st2.rate > 0 && lb2.workers.every((w) => typeof w.rate === 'number' && w.rate >= 0) && lb2.workers.some((w) => w.rate > 0)
   && lb2.workers.every((w) => Number.isInteger(w.idleMin)) && st2.btcUsd === null,
   'the pool and each worker have a measured rate and idle time; a test pool looks up no price', `${Math.round(st2.rate)} jumps/s`);
-
-// one leaderboard row per payout address, and "your total" for an address, over all its workers
-const credits = await (await get('/api/ledger/credits')).json();
-const mineA = credits.workers.filter((w) => w.addressId === addressId(A[0]));
-const sumA = mineA.reduce((t, w) => t + Number(w.work), 0);
-const rowA = lb2.workers.find((w) => w.count === mineA.length && w.shares === sumA);
-ok(mineA.length === 2 && lb2.workers.length === 2 && !!rowA && lb2.workers.every((w) => !('script' in w)),
-  'the leaderboard has one row per payout address, adding up its workers', `${mineA.length} workers, ${sumA} jumps`);
-const total = (address) => fetch(SERVER + '/api/address', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ address }) });
-const totA = await (await total(A[0])).json();
-ok(totA.count === 2 && totA.shares === sumA && totA.name === rowA.name && !JSON.stringify(totA).toLowerCase().includes(A[0].toLowerCase()),
-  '"your total" adds up every worker paying to the address, and never echoes the address');
-const totNone = await (await total(A[3])).json();
-ok((await total('not-an-address')).status === 400 && totNone.count === 0 && totNone.shares === 0,
-  'an address with no work has a zero total; a malformed one is refused');
 
 // the front page's map feed: cells (top 11 bits of x) and types of the latest points, nothing more
 const map = await (await get('/api/map?since=0')).json();

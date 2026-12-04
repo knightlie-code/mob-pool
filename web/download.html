@@ -56,6 +56,16 @@ h3:first-child{margin-top:4px}
 .addr{width:100%;box-sizing:border-box;font-family:var(--mono);font-size:14px;padding:10px 12px;margin:0 0 6px;border-radius:6px;border:1px solid var(--line);background:var(--surface2);color:var(--ink)}
 .addr:focus{outline:2px solid var(--accent);outline-offset:1px}
 .bad{color:var(--crit)}
+.nw{white-space:nowrap}
+.how{margin:0 0 12px;padding-left:20px;color:var(--muted)}
+.how li{margin:0 0 5px}
+.how b{color:var(--ink);font-weight:600}
+.tablewrap{overflow-x:auto;margin-bottom:6px}
+.opt td{vertical-align:top}
+.opt td:first-child{white-space:nowrap}
+.opt td:first-child code{white-space:nowrap}
+.opt .env code{color:var(--muted)}
+.opt.cmds td:first-child,.opt.cmds td:first-child code{white-space:normal}
 </style>
 </head>
 <body>
@@ -81,7 +91,7 @@ h3:first-child{margin-top:4px}
 at the effort you pick.</p>
 <p class="sub" id="lan" hidden>On your other devices, open <a></a>. The commands below already use that address.</p>
 
-<h2>Pick your effort</h2>
+<h2 id="effort">Pick your effort</h2>
 <div class="modes" role="group" aria-label="Effort mode">
   <button class="mode" data-m="joey" aria-pressed="false">
     <div class="n">Joey</div>
@@ -139,6 +149,8 @@ contribute, but nothing can be paid to you. Check it twice: a mistyped address c
     these into PowerShell one at a time. The second must end with <code>SELFTEST: PASS</code>:</p>
     <div class="cmd"><pre><code data-c="win-setup"></code></pre></div>
     <div class="cmd"><pre><code data-c="selftest"></code></pre></div>
+    <p class="step">With more than one card, test each one: add <code class="nw">--gpus 1</code> to that line for the
+    second card, <code class="nw">--gpus 2</code> for the third, and so on. The worker then uses them all.</p>
     <div class="cmd"><pre><code data-c="up"></code></pre></div>
     <p class="note">It runs in the background and starts again with Docker. In the <code>mobpool</code>
     folder, <code>docker compose stop</code> stops it and hands your walks back, and
@@ -160,6 +172,8 @@ contribute, but nothing can be paid to you. Check it twice: a mistyped address c
     <code>SELFTEST: PASS</code>, and the last one installs updates every hour:</p>
     <div class="cmd"><pre><code data-c="linux-setup"></code></pre></div>
     <div class="cmd"><pre><code data-c="selftest"></code></pre></div>
+    <p class="step">With more than one card, test each one: add <code class="nw">--gpus 1</code> to that line for the
+    second card, <code class="nw">--gpus 2</code> for the third, and so on. The worker then uses them all.</p>
     <div class="cmd"><pre><code data-c="up"></code></pre></div>
     <div class="cmd"><pre><code data-c="cron"></code></pre></div>
     <p class="note">It runs in the background and starts again with Docker. In <code>~/mobpool</code>,
@@ -174,16 +188,120 @@ contribute, but nothing can be paid to you. Check it twice: a mistyped address c
     <div class="cmd"><pre><code data-c="src-build"></code></pre></div>
     <p class="step">Once per machine; it must end with <code>SELFTEST: PASS</code>:</p>
     <div class="cmd"><pre><code data-c="src-selftest"></code></pre></div>
-    <p class="step">Then join the pool (add <code>--gpus 01</code> to use only the first two GPUs):</p>
+    <p class="step">It tests the first card. With more than one, test each: add <code class="nw">--gpus 1</code>, then
+    <code class="nw">--gpus 2</code> and so on. Then join the pool. It uses every card;
+    <a href="#options">Options</a> picks cards:</p>
     <div class="cmd"><pre><code data-c="src-gpu"></code></pre></div>
 
     <h3>CPU, from the same clone</h3>
     <div class="cmd"><pre><code data-c="src-cpu"></code></pre></div>
-    <p class="note"><kbd>Ctrl-C</kbd> hands the walks back to the pool. <code>--cores N</code> and
-    <code>--intensity 0.05&ndash;1</code> override the mode, and <code>--no-bank</code> keeps your walks on
-    your machine. To update, stop it, <code>git pull</code> (GPU: <code>gpu/build.sh</code> and the
-    self-test again) and start it again.</p>
+    <p class="note"><kbd>Ctrl-C</kbd> hands the walks back to the pool. To update, stop it,
+    <code>git pull</code> (GPU: <code>gpu/build.sh</code> and the self-test again) and start it again.</p>
   </div>
+</div>
+
+<h2 id="options">Options</h2>
+<p class="sub">The CPU and GPU workers take these settings, each where it applies. To change one:</p>
+<ul class="how">
+  <li><b>Mac or Linux line:</b> stop it, then run the line again with the setting before <code>sh</code>,
+  like <code>&hellip; | MODE=bigred CORES=4 sh</code>.</li>
+  <li><b>Windows line:</b> stop it, then run the line again with the setting before <code>irm</code>,
+  like <code>$env:CORES='4'; &hellip; irm &hellip;</code>.</li>
+  <li><b>Docker:</b> add a line to the <code>.env</code> file in the <code>mobpool</code> folder, then
+  <code>docker compose up -d</code>. On Linux <code>echo GPUS=0 &gt;&gt; .env</code>, in PowerShell
+  <code>Add-Content .env GPUS=0</code>.</li>
+  <li><b>From source:</b> as an option, like <code class="nw">--cores 4</code>.</li>
+</ul>
+<div class="tablewrap">
+<table class="opt">
+  <thead><tr><th>Option and setting</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>--mode NAME</code><br><span class="env"><code>MODE</code></span></td>
+      <td>The <a href="#effort">effort</a>: <code>joey</code>, <code>hopper</code> or <code>bigred</code>.
+      Default <code>hopper</code>.</td></tr>
+    <tr><td><code>--address bc1q&hellip;</code><br><span class="env"><code>ADDRESS</code></span></td>
+      <td>Your payout address. Leave it out to contribute anonymously.</td></tr>
+    <tr><td><code>--cores N</code><br><span class="env"><code>CORES</code></span></td>
+      <td>CPU worker: how many cores it uses. Default from the effort: a quarter, half or all of them.</td></tr>
+    <tr><td><code>--intensity 0.05&ndash;1</code><br><span class="env"><code>INTENSITY</code></span></td>
+      <td>Share of the time spent working; it rests in between. Replaces the effort's pace: at
+      <code>0.6</code> a GPU computes 60% of the time, a CPU core walks 60% of the time.</td></tr>
+    <tr><td><code class="nw">--gpus 01</code><br><span class="env"><code>GPUS</code></span></td>
+      <td>GPU worker: which cards it uses, by number, written together. <code>0</code> is the first card,
+      <code>1</code> the second, <code>01</code> both. Empty: every card. It lists the numbers when it
+      starts (<code>GPU 0: &hellip;</code>).</td></tr>
+    <tr><td><span class="env"><code>COMPOSE_PROFILES</code></span></td>
+      <td>Docker: <code>gpu</code> runs the NVIDIA worker, <code>cpu</code> the CPU worker,
+      <code>gpu,cpu</code> both.</td></tr>
+    <tr><td><code>--server URL</code><br><span class="env"><code>SERVER</code></span></td>
+      <td>The pool to join. The commands on this page already name this one.</td></tr>
+    <tr><td><code>--label NAME</code><br><span class="env"><code>LABEL</code></span></td>
+      <td>Names its folder (below) and is never sent to the pool. Two CPU workers on one machine need
+      different labels. Default: this computer's name, plus <code>-gpu</code> for the GPU worker. Not
+      in Docker.</td></tr>
+    <tr><td><code>--data DIR</code><br><span class="env"><code>DATA</code></span></td>
+      <td>Where it keeps your identity, signed receipt and saved walks. Default
+      <code>~/.mobpool/&lt;label&gt;</code>. Keep it: it makes you the same contributor next time. Docker
+      keeps it in its own volume.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3>On the command line only</h3>
+<div class="tablewrap">
+<table class="opt">
+  <thead><tr><th>Option</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>--no-bank</code></td><td>Keeps your walks on this machine: it neither continues walks
+      others handed back nor hands its own back when it stops.</td></tr>
+    <tr><td><code>--bank-sync-min N</code></td><td>Minutes between copies of your walks to the pool, so a
+      crash loses nothing. Default 10 for the CPU worker, 60 for the GPU worker.</td></tr>
+    <tr><td><code>--herd N</code></td><td>CPU worker: kangaroos per core. Default 192.</td></tr>
+    <tr><td><code>--state-sec N</code></td><td>GPU worker: seconds between checkpoints of each card's
+      walks. Default 300.</td></tr>
+    <tr><td><code>--bin PATH</code></td><td>GPU worker: the GPU program to run (or <code>RCK_BIN</code>).
+      Default: the one <code>gpu/build.sh</code> built.</td></tr>
+    <tr><td><code>--dp-log FILE</code></td><td>GPU worker: also writes every point it finds to a file,
+      for <code>gpu/verify-walk.js</code>.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3>Self-test</h3>
+<p class="step">After <code>selftest</code> in Docker (<code>docker compose run --rm gpu selftest --gpus 1</code>),
+or after <code>node gpu/selftest.js</code>:</p>
+<div class="tablewrap">
+<table class="opt">
+  <thead><tr><th>Option</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>--gpus N</code></td><td>Which card to test, one at a time. Default <code>0</code>, the
+      first.</td></tr>
+    <tr><td><code>--bits N</code></td><td>Size of the test key. Default: sized for a solve of a few minutes
+      on the card. Each 2 more bits doubles the time.</td></tr>
+    <tr><td><code>--timeout S</code></td><td>Seconds to wait for the solve before it fails. Default
+      1800.</td></tr>
+    <tr><td><code>--keep</code></td><td>Keeps its scratch files afterwards (a failed run always
+      does).</td></tr>
+    <tr><td><code>--emu</code></td><td>From source: runs on a CPU emulator, for a machine with no NVIDIA
+      card.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3>Docker commands</h3>
+<p class="step">In the <code>mobpool</code> folder:</p>
+<div class="tablewrap">
+<table class="opt cmds">
+  <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>docker compose logs -f</code></td><td>Shows it working, with each card's speed.
+      <kbd>Ctrl-C</kbd> stops the watching, not the worker.</td></tr>
+    <tr><td><code>docker compose stop</code></td><td>Stops it and hands your walks back.</td></tr>
+    <tr><td><code>docker compose up -d</code></td><td>Starts it again, and applies changes to
+      <code>.env</code>.</td></tr>
+    <tr><td><code>docker compose up -d --pull always</code></td><td>Updates it.</td></tr>
+  </tbody>
+</table>
 </div>
 
 <h2>Updating</h2>

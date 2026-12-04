@@ -4,7 +4,10 @@
 #
 #   ADDRESS=bc1q...            your payout address
 #   MODE=hopper                joey, hopper or bigred
-#   COMPOSE_PROFILES=gpu       gpu (NVIDIA) or cpu
+#   COMPOSE_PROFILES=gpu       gpu (NVIDIA), cpu, or gpu,cpu for both
+#   GPUS=0                     which cards, by number (01: the first two); empty: every card
+#   CORES=4                    CPU worker: how many cores; empty: from MODE
+#   INTENSITY=0.8              share of the time spent working, 0.05 to 1; empty: from MODE
 #   SERVER=https://pool.example   only if this copy came from somewhere else
 #
 # then:   docker compose run --rm gpu selftest   (GPU, once per machine: must end "SELFTEST: PASS")
@@ -25,6 +28,7 @@ services:
       SERVER: ${SERVER:?set SERVER in .env}
       ADDRESS: ${ADDRESS:-}
       MODE: ${MODE:-hopper}
+      INTENSITY: ${INTENSITY:-}
       GPUS: ${GPUS:-}            # empty: every GPU; 01: the first two
     volumes:
       - gpu-data:/data
@@ -45,6 +49,8 @@ services:
       SERVER: ${SERVER:?set SERVER in .env}
       ADDRESS: ${ADDRESS:-}
       MODE: ${MODE:-hopper}
+      CORES: ${CORES:-}
+      INTENSITY: ${INTENSITY:-}
     volumes:
       - cpu-data:/data
 
