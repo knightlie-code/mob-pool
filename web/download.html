@@ -65,7 +65,7 @@ h3:first-child{margin-top:4px}
 .opt td:first-child{white-space:nowrap}
 .opt td:first-child code{white-space:nowrap}
 .opt .env code{color:var(--muted)}
-.opt.cmds td:first-child,.opt.cmds td:first-child code{white-space:normal}
+@media (max-width:560px){.opt.cmds thead{display:none}.opt.cmds tr,.opt.cmds td{display:block}.opt.cmds td:first-child{border-bottom:0;padding-bottom:0}}
 </style>
 </head>
 <body>
@@ -111,7 +111,8 @@ at the effort you pick.</p>
 </div>
 <p class="sub">Lowest priority means your own programs always go first. Between bursts a GPU sits idle, so
 Joey and Hopper run it cooler and quieter, but a game still shares the card with the worker, so stop it
-while you play.</p>
+while you play. A GPU monitor such as <code>nvidia-smi</code> shows the load jumping between bursts and
+rests; over a minute it averages out to the mode's share. The worker names its mode when it starts.</p>
 
 <h2>Your payout address</h2>
 <input class="addr" id="addr" type="text" placeholder="bc1q&hellip;, 1&hellip; or 3&hellip; (optional)" autocomplete="off" spellcheck="false" aria-describedby="addr-note">
@@ -177,7 +178,9 @@ contribute, but nothing can be paid to you. Check it twice: a mistyped address c
     <div class="cmd"><pre><code data-c="up"></code></pre></div>
     <div class="cmd"><pre><code data-c="cron"></code></pre></div>
     <p class="note">It runs in the background and starts again with Docker. In <code>~/mobpool</code>,
-    <code>docker compose stop</code> stops it and hands your walks back.</p>
+    <code>docker compose stop</code> stops it and hands your walks back, but the hourly update starts it
+    again within the hour. To keep it stopped, also remove that line with
+    <code>crontab -l | grep -v mobpool | crontab -</code>. More in <a href="#docker">Docker commands</a>.</p>
   </div>
 
   <div id="p-source" hidden>
@@ -288,15 +291,19 @@ or after <code>node gpu/selftest.js</code>:</p>
 </table>
 </div>
 
-<h3>Docker commands</h3>
+<h3 id="docker">Docker commands</h3>
 <p class="step">In the <code>mobpool</code> folder:</p>
 <div class="tablewrap">
 <table class="opt cmds">
   <thead><tr><th>Command</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr><td><code>docker compose logs -f</code></td><td>Shows it working, with each card's speed.
-      <kbd>Ctrl-C</kbd> stops the watching, not the worker.</td></tr>
-    <tr><td><code>docker compose stop</code></td><td>Stops it and hands your walks back.</td></tr>
+    <tr><td><code>docker compose logs -f</code></td><td>Shows it working: its mode when it starts, then the
+      cards' speed. <kbd>Ctrl-C</kbd> stops the watching, not the worker.</td></tr>
+    <tr><td><code>docker compose ps</code></td><td>Shows whether it is running.</td></tr>
+    <tr><td><code>docker compose stop</code></td><td>Stops it and hands your walks back. On Linux the hourly
+      update starts it again within the hour; to keep it stopped, also run the next command.</td></tr>
+    <tr><td><code>crontab -l | grep -v mobpool | crontab -</code></td><td>Linux: removes the hourly update.
+      Paste the update line from the Linux tab again to turn it back on.</td></tr>
     <tr><td><code>docker compose up -d</code></td><td>Starts it again, and applies changes to
       <code>.env</code>.</td></tr>
     <tr><td><code>docker compose up -d --pull always</code></td><td>Updates it.</td></tr>
