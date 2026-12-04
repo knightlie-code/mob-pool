@@ -64,6 +64,10 @@ h3:first-child{margin-top:4px}
 .way p{margin:0 0 10px;color:var(--muted);font-size:14px}
 .way p.lbl{margin:10px 0 6px}
 .way pre{background:var(--bg)}
+.pct{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 6px}
+.pct button{font-family:var(--body);font-size:14px;font-weight:600;padding:6px 16px;border-radius:6px;border:1px solid var(--line);background:var(--surface2);color:var(--muted);cursor:pointer}
+.pct button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.pct button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .how{margin:0 0 12px;padding-left:20px;color:var(--muted)}
 .how li{margin:0 0 5px}
 .how b{color:var(--ink);font-weight:600}
@@ -119,7 +123,8 @@ at the effort you pick.</p>
 <p class="sub">Lowest priority means your own programs always go first. Between bursts a GPU sits idle, so
 Joey and Hopper run it cooler and quieter, but a game still shares the card with the worker, so stop it
 while you play. A GPU monitor such as <code>nvidia-smi</code> shows the load jumping between bursts and
-rests; over a minute it averages out to the mode's share. The worker names its mode when it starts.</p>
+rests; over a minute it averages out to the mode's share. The worker names its mode when it starts.
+For a card that works nonstop on less power instead, see <a href="#power">Cooler and steadier</a>.</p>
 
 <h2>Your payout address</h2>
 <input class="addr" id="addr" type="text" placeholder="bc1q&hellip;, 1&hellip; or 3&hellip; (optional)" autocomplete="off" spellcheck="false" aria-describedby="addr-note">
@@ -237,6 +242,52 @@ contribute, but nothing can be paid to you. Check it twice: a mistyped address c
     <p class="note"><kbd>Ctrl-C</kbd> hands the walks back to the pool. To update, stop it,
     <code>git pull</code> (GPU: <code>gpu/build.sh</code> and the self-test again) and start it again.</p>
   </div>
+</div>
+
+<h2 id="power">Cooler and steadier: a power limit</h2>
+<p class="sub">The modes slow a GPU down by resting it between bursts. To have a card work nonstop on less
+power instead, give it a power limit: it runs at lower clock speeds and voltage, so it stays cooler and
+quieter, and it usually loses less speed than it saves power. The worker cannot do this for you, because it
+takes administrator rights. Laptop GPUs often do not allow it.</p>
+<div class="card">
+  <p class="lbl" style="margin-top:0"><b>1. Switch the worker to Big Red</b>, so the card never rests:</p>
+  <p class="lbl">Linux:</p>
+  <div class="cmd"><pre><code data-c="lx-bigred"></code></pre></div>
+  <p class="lbl">Windows (PowerShell):</p>
+  <div class="cmd"><pre><code data-c="win-bigred"></code></pre></div>
+  <p class="lbl">Then start it again the way you run it: in the background, run the background line again;
+  in a window, <kbd>Ctrl-C</kbd> and run the window line again.</p>
+
+  <p class="lbl"><b>2. See your cards' power</b>: what each draws now, its limit now, its normal limit, and the
+  lowest and highest limit it allows. Linux or Windows:</p>
+  <div class="cmd"><pre><code data-c="pw-show"></code></pre></div>
+
+  <p class="lbl"><b>3. Pick how much power</b>, as a share of each card's normal limit:</p>
+  <div class="pct" role="group" aria-label="Power limit">
+    <button type="button" data-p="50" aria-pressed="false">50%</button>
+    <button type="button" data-p="60" aria-pressed="true">60%</button>
+    <button type="button" data-p="70" aria-pressed="false">70%</button>
+    <button type="button" data-p="80" aria-pressed="false">80%</button>
+  </div>
+  <p class="lbl">Linux, in a terminal (it asks for your password):</p>
+  <div class="cmd"><pre><code data-c="lx-pw-set"></code></pre></div>
+  <p class="lbl">Windows, in PowerShell opened as administrator (right-click PowerShell, then Run as
+  administrator):</p>
+  <div class="cmd"><pre><code data-c="win-pw-set"></code></pre></div>
+  <p class="lbl">Each card answers with its new limit. A card that allows nothing that low gets the lowest
+  limit it allows.</p>
+
+  <p class="lbl"><b>4. Watch it</b> every 5 seconds: power, limit, temperature, load and clock speed. The load
+  shows 100% now, because the card never rests; the power and temperature show the difference.
+  <kbd>Ctrl-C</kbd> stops the watching. Linux or Windows:</p>
+  <div class="cmd"><pre><code data-c="pw-watch"></code></pre></div>
+
+  <p class="lbl"><b>Back to normal</b>: restart the computer, or run this. Linux:</p>
+  <div class="cmd"><pre><code data-c="lx-pw-off"></code></pre></div>
+  <p class="lbl">Windows (as administrator):</p>
+  <div class="cmd"><pre><code data-c="win-pw-off"></code></pre></div>
+  <p class="note">A restart puts every card back to its normal limit, and a worker running in the background
+  starts again at full power. Run the line in step 3 again after each restart.</p>
 </div>
 
 <h2 id="options">Options</h2>
@@ -404,7 +455,7 @@ and your receipt. The full source is open (GPLv3).</p>
 let O = location.origin;
 const ADDR_KEY = 'kangaroo-addr';   // shared with the browser page
 const okAddr = (a) => /^bc1[02-9ac-hj-np-z]{8,87}$/.test(a) || /^[13][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(a);
-let mode = 'hopper', addr = '';
+let mode = 'hopper', addr = '', pct = 60;   // pct: the power limit, as a share of each card's normal one
 
 const flags = () => `--server ${O} --mode ${mode}${addr ? ` --address ${addr}` : ''}`;
 const CRON_OFF = 'crontab -l 2>/dev/null | grep -v mobpool | crontab -';   // removes the hourly update line
@@ -428,6 +479,21 @@ const CMD = {
   'lx-logs': () => 'cd ~/mobpool && docker compose logs -f --tail 50',
   'lx-ps': () => 'cd ~/mobpool && docker compose ps',
   'lx-stop': () => `cd ~/mobpool && docker compose stop; ${CRON_OFF}`,
+  'lx-bigred': () => "cd ~/mobpool && sed -i 's/^MODE=.*/MODE=bigred/' .env && grep MODE .env",
+  'win-bigred': () => "cd $HOME\\mobpool; (Get-Content .env) -replace '^MODE=.*', 'MODE=bigred' | Set-Content .env; Get-Content .env",
+  // nvidia-smi's arguments are quoted so that PowerShell passes "csv,noheader" whole instead of splitting it at the comma
+  'pw-show': () => "nvidia-smi '--query-gpu=index,name,power.draw,power.limit,power.default_limit,power.min_limit,power.max_limit' '--format=csv'",
+  'pw-watch': () => "nvidia-smi '--query-gpu=index,power.draw,power.limit,temperature.gpu,utilization.gpu,clocks.sm' '--format=csv' -l 5",
+  'lx-pw-set': () => 'sudo nvidia-smi -pm 1 >/dev/null 2>&1; for i in $(nvidia-smi --query-gpu=index --format=csv,noheader); do ' +
+    'sudo nvidia-smi -i $i -pl $(nvidia-smi -i $i --query-gpu=power.default_limit,power.min_limit --format=csv,noheader,nounits | ' +
+    `awk -F', ' '{w=int($1*${pct / 100}); if (w<$2) w=int($2+0.99); print w}'); done`,
+  'lx-pw-off': () => 'for i in $(nvidia-smi --query-gpu=index --format=csv,noheader); do ' +
+    'sudo nvidia-smi -i $i -pl $(nvidia-smi -i $i --query-gpu=power.default_limit --format=csv,noheader,nounits); done',
+  'win-pw-set': () => "foreach ($i in (nvidia-smi '--query-gpu=index' '--format=csv,noheader')) { " +
+    "$d, $m = (nvidia-smi -i $i '--query-gpu=power.default_limit,power.min_limit' '--format=csv,noheader,nounits') -split ',\\s*' | ForEach-Object { [double]$_ }; " +
+    `nvidia-smi -i $i -pl ([math]::Max([math]::Floor($d * ${pct / 100}), [math]::Ceiling($m))) }`,
+  'win-pw-off': () => "foreach ($i in (nvidia-smi '--query-gpu=index' '--format=csv,noheader')) { " +
+    "nvidia-smi -i $i -pl (nvidia-smi -i $i '--query-gpu=power.default_limit' '--format=csv,noheader,nounits') }",
   'src-build': () => 'git clone https://github.com/knightlie-code/mob-pool && cd mob-pool && gpu/build.sh',
   'src-selftest': () => 'node gpu/selftest.js',
   'src-gpu': () => `node gpu/pool-bridge.js ${flags()}`,
@@ -458,6 +524,12 @@ document.querySelectorAll('.cmd').forEach((box) => {
 document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.mode').forEach((x) => x.setAttribute('aria-pressed', x === b));
   mode = b.dataset.m; render();
+}));
+
+// power limit share
+document.querySelectorAll('.pct button').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.pct button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  pct = +b.dataset.p; render();
 }));
 
 // address: only a well-formed one goes into the commands

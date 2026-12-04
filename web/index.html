@@ -372,6 +372,9 @@ footer{font-size:12.5px; color:var(--faint); margin-top:24px; max-width:76ch}
           of an early solve grows with the <strong>square</strong> of the pool: ten times the GPUs is about a hundred times the chance this year.</p>
         <p>That is why a small pool is a long shot and a large one is a plan. The odds are still odds, with no date promised,
           but each person who joins raises them for everyone.</p>
+        <p>The last row is this pool at its speed right now. It counts the jumps the pool has stored, because new walks can
+          still land on those points, so the chance keeps rising while anyone searches. Alone, each contributor would have
+          only their own.</p>
       </div>
     </div>
   </section>
@@ -494,26 +497,50 @@ function updateModel() {
 slider.addEventListener('input', updateModel);
 
 // ---- odds, plainly: one year's chance, pooled against the same GPUs searching apart ----
-const pYear = gpus => -Math.expm1(-Math.PI / 4 * Math.pow(gpus * GH * YR / M, 2));   // 4090-equivalents
-const pApart = gpuList => -Math.expm1(gpuList.reduce((a, g) => a + Math.log1p(-pYear(g)), 0));
+// A search that has done `done` jumps without a solve, and does `perSec` from now on (the Rayleigh model the
+// forecast uses: stored points can still be hit, so work already done makes the next jumps likelier to solve).
+const pNext = (perSec, done = 0, exp = M) => {
+  const w = perSec * YR;
+  return -Math.expm1(-Math.PI / 4 * w * (2 * done + w) / (exp * exp));
+};
+// erfc(x)·e^(x²), x >= 0: Abramowitz & Stegun 7.1.26 up to 3, the asymptotic series past it (both within 0.2%)
+const erfcx = (x) => {
+  if (x > 3) return (1 - 1 / (2 * x * x) + 3 / (4 * x ** 4)) / (x * Math.sqrt(Math.PI));
+  const t = 1 / (1 + 0.3275911 * x);
+  return t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+};
+// years until a solve, on average, from here (the mean of the work still to do, given no solve yet)
+const waitYr = (perSec, done = 0, exp = M) => exp * erfcx(Math.sqrt(Math.PI) / 2 * done / exp) / (perSec * YR);
+const BIG = ['million', 'billion', 'trillion', 'quadrillion', 'quintillion', 'sextillion', 'septillion', 'octillion',
+  'nonillion', 'decillion'];
+const inWords = (v) => {   // 563, 5.6 million, 61 quadrillion
+  if (v < 1e6) return Math.round(v).toLocaleString('en-US');
+  let k = Math.floor(Math.log10(v) / 3) - 2, x = v / 10 ** (3 * (k + 2));
+  if (Math.round(x) >= 1000) { k++; x /= 1000; }
+  return k < BIG.length ? fmt(x, x < 10 ? 1 : 0) + ' ' + BIG[k] : `10<sup>${Math.floor(Math.log10(v))}</sup>`;
+};
 const chance = p => p >= 0.9999 ? '>99.99%' : p >= 0.01 ? fmt(p * 100, p >= 0.1 ? 0 : 1) + '%'
-  : '1 in ' + (1 / p < 1e6 ? Math.round(1 / p).toLocaleString('en-US') : fmt(1 / p / 1e6, 1) + ' million');
-function oddsRow(label, gpuList, cls) {
-  const total = gpuList.reduce((a, b) => a + b, 0);
-  const pool = pYear(total), apart = pApart(gpuList);
-  const wait = M / (Math.max(total, 1e-9) * GH * YR);
-  const yr = v => v >= 1 ? fmt(v, v < 10 ? 1 : 0) + ' yr' : fmt(v * 12, 1) + ' mo';
-  return `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td><td class="r n">${total ? yr(wait) : '—'}</td>` +
+  : p > 0 ? '1 in ' + inWords(1 / p) : '—';
+// one row: searchers as [{rate (jumps/s), done (jumps of their own)}], the pool's stored jumps and the jumps a solve averages
+function oddsRow(label, searchers, cls, done = 0, exp = M) {
+  const total = searchers.reduce((a, x) => a + x.rate, 0);
+  const pool = pNext(total, done, exp);
+  const apart = -Math.expm1(searchers.reduce((a, x) => a + Math.log1p(-pNext(x.rate, x.done, exp)), 0));
+  const yr = v => v >= 1e6 ? inWords(v) + ' yr' : v >= 1 ? fmt(v, v < 10 ? 1 : 0) + ' yr' : fmt(v * 12, 1) + ' mo';
+  const x = pool / apart;
+  return `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td><td class="r n">${total ? yr(waitYr(total, done, exp)) : '—'}</td>` +
     `<td class="r n">${total ? chance(pool) : '—'}</td><td class="r n">${total ? chance(apart) : '—'}</td>` +
-    `<td class="r n">${!total || !apart ? '—' : gpuList.length < 2 ? 'same' : fmt(pool / apart, pool / apart < 10 ? 1 : 0) + '× likelier'}</td></tr>`;
+    `<td class="r n">${!total || !apart ? '—' : x < 1.005 ? 'same' : fmt(x, x < 1.1 ? 2 : x < 10 ? 1 : 0) + '× likelier'}</td></tr>`;
 }
-const ODDS_ROWS = [1, 100, 1000, 5000].map(n => oddsRow(n.toLocaleString('en-US'), Array(n).fill(1)));
+const ODDS_ROWS = [1, 100, 1000, 5000].map(n => oddsRow(n.toLocaleString('en-US'), Array(n).fill({rate: GH, done: 0})));
 $('odds-rows').innerHTML = ODDS_ROWS.join('');
-// the live pool adds a row of its own, from each contributor's current rate
-function oddsLive(workers) {
-  const g = workers.filter(w => w.active && w.rate > 0).map(w => w.rate / GH);
-  const row = g.length ? oddsRow('this pool now', g, 'us')
-    : '<tr class="us"><td>this pool now</td><td class="r" colspan="4" style="color:var(--muted)">nobody is searching right now</td></tr>';
+// the live pool adds a row of its own: each contributor's current rate, the work each has done, and the
+// work the pool has stored, which alone each would not have
+function oddsLive(workers, done, exp) {
+  const g = workers.filter(w => w.active && w.rate > 0).map(w => ({rate: w.rate, done: w.shares || 0}));
+  const row = g.length ? oddsRow('this pool now', g, 'us', done, exp)
+    : '<tr class="us"><td>this pool now</td><td class="r" colspan="4" style="color:var(--muted)">nobody is searching right now' +
+      (done ? `; the ${si(done)} jumps stored so far count again as soon as someone starts` : '') + '</td></tr>';
   $('odds-rows').innerHTML = ODDS_ROWS.join('') + row;
 }
 
@@ -1112,7 +1139,7 @@ async function live() {
     $('t-adv').textContent = fmt(Math.sqrt(nEff), 1) + '×';
     $('t-adv-sub').textContent = `vs these ${plural(lb.workers.length, 'contributor')} searching alone`;
   }
-  if (lb && lb.workers) oddsLive(lb.workers);
+  if (lb && lb.workers) oddsLive(lb.workers, s.totalWork || 0, s.expectedWork || M);
   $('t-dps').textContent = s.storedDPs.toLocaleString('en-US');
   document.querySelector('#t-dps + .s').textContent =
     `${s.totalSubmitted.toLocaleString('en-US')} submitted, ${plural(s.workers, 'contributor')}`;
