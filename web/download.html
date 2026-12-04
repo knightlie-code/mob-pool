@@ -35,6 +35,16 @@ td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line)}
 td.r,th.r{text-align:right;padding-right:0}
 .pill{font-family:var(--mono);font-size:11px;padding:2px 7px;border-radius:10px;border:1px solid var(--line);color:var(--muted)}
 .pill.fast{color:var(--good);border-color:var(--good)}
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:4px 0 10px}
+.mode{display:flex;flex-direction:column;justify-content:flex-start;text-align:left;font:inherit;color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:14px;cursor:pointer}
+.mode[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.mode:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.mode .n{font-family:var(--display);font-weight:700;font-size:18px}
+.mode .t{color:var(--muted);font-size:13.5px;margin:2px 0 10px}
+.mode dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:13px}
+.mode dt{color:var(--muted)}
+.mode dd{margin:0;font-family:var(--mono);font-size:12.5px}
+.mode-v{color:var(--accent)}
 </style>
 </head>
 <body>
@@ -57,7 +67,32 @@ td.r,th.r{text-align:right;padding-right:0}
 
 <h1>Run the background client</h1>
 <p class="sub">The browser page is the easy way in. This is the fast way: a native worker that runs in the
-background, uses your full GPU, survives reboots, and checkpoints so stopping costs nothing.</p>
+background at the effort you pick, survives reboots, and checkpoints so stopping costs nothing.</p>
+
+<h2>Pick your effort</h2>
+<div class="modes" role="group" aria-label="Effort mode">
+  <button class="mode" data-m="joey" aria-pressed="false">
+    <div class="n">Joey</div>
+    <div class="t">Rides along in the background. You won't notice it.</div>
+    <dl><dt>CPU</dt><dd>a quarter of cores, half pace</dd><dt>GPU</dt><dd>computes 25% of the time</dd><dt>Priority</dt><dd>lowest</dd></dl>
+  </button>
+  <button class="mode" data-m="hopper" aria-pressed="true">
+    <div class="n">Hopper</div>
+    <div class="t">A steady all-day worker.</div>
+    <dl><dt>CPU</dt><dd>half the cores, full pace</dd><dt>GPU</dt><dd>computes 60% of the time</dd><dt>Priority</dt><dd>below normal</dd></dl>
+  </button>
+  <button class="mode" data-m="bigred" aria-pressed="false">
+    <div class="n">Big Red</div>
+    <div class="t">Every core, flat out. Let's crack this.</div>
+    <dl><dt>CPU</dt><dd>every core, full pace</dd><dt>GPU</dt><dd>computes 100% of the time</dd><dt>Priority</dt><dd>normal</dd></dl>
+  </button>
+</div>
+<p class="sub">The commands below follow your pick. Lowest priority means your own programs always go
+first. Between bursts a GPU sits idle, so Joey and Hopper run it cooler and quieter, but a game still
+shares the card with the worker, so stop it while you play. To fine-tune, <code>--cores N</code> and
+<code>--intensity 0.05&ndash;1</code> (Docker: <code>-e CORES=</code>, <code>-e INTENSITY=</code>)
+override the mode. Credit is per jump, so a Joey's work counts exactly like Big Red's, there is just
+less of it.</p>
 
 <div class="card">
   <div class="tabs" role="group" aria-label="Platform">
@@ -77,18 +112,21 @@ docker build -f gpu/Dockerfile -t kangaroo-gpu .
 docker run --rm --gpus all kangaroo-gpu selftest
 
 <span class="cmt"># join the pool</span>
-docker run -d --name kangaroo --gpus all --restart unless-stopped --stop-timeout 60 \
+docker run -d --name kangaroo --gpus all --restart unless-stopped --stop-timeout 120 \
   -v kangaroo:/data \
   -e SERVER=https://YOUR-POOL-HOST \
   -e ADDRESS=bc1qyour-payout-address \
-  -e LABEL=my-rig \
+  -e MODE=<span class="mode-v">hopper</span> \
   kangaroo-gpu</code></pre>
-    <p class="sub" style="margin-top:14px">No GPU? The CPU image runs the same walk on one core.</p>
+    <p class="sub" style="margin-top:14px">No GPU? The CPU image jumps by the same rules on your CPU cores.</p>
     <pre><code>docker build -f worker/Dockerfile -t kangaroo-cpu .
-docker run -d --name kangaroo-cpu --restart unless-stopped -v kangaroo-cpu:/data \
+docker run -d --name kangaroo-cpu --restart unless-stopped --stop-timeout 60 -v kangaroo-cpu:/data \
   -e SERVER=https://YOUR-POOL-HOST -e ADDRESS=bc1qyour-payout-address \
-  -e INTENSITY=0.5 kangaroo-cpu</code></pre>
-    <p class="note">Stop anytime with <code>docker stop kangaroo</code>. Stopping hands your walks back to
+  -e MODE=<span class="mode-v">hopper</span> kangaroo-cpu</code></pre>
+    <p class="note">To change effort, remove the container and run it again with another
+    <code>MODE</code>: <code>docker stop kangaroo &amp;&amp; docker rm kangaroo</code>. The
+    <code>/data</code> volume keeps your identity and credit.
+    Stop anytime with <code>docker stop kangaroo</code>. Stopping hands your walks back to
     the pool, so whoever starts next continues them, and <code>docker start kangaroo</code> picks up
     walks from the pool in turn. If the machine dies instead, the herd checkpoint on the
     <code>/data</code> volume resumes it.</p>
@@ -110,11 +148,11 @@ node gpu/selftest.js
 node gpu/pool-bridge.js \
   --server https://YOUR-POOL-HOST \
   --address bc1qyour-payout-address \
-  --label my-rig</code></pre>
+  --mode <span class="mode-v">hopper</span></code></pre>
     <p class="note">The self-test solves a throwaway key on your card. Along the way it hands the herd
     back, takes it again, and survives a crash. Then it replays the walks your card continued in
     JavaScript and checks that each lands on exactly the point your GPU reported. That proves your card
-    walks the same path as every browser and CPU in the pool. If it fails, do not join: your points
+    jumps by the same rules as every browser and CPU in the pool, so its walks can meet theirs. If it fails, do not join: your points
     could only ever match your own.
     <kbd>Ctrl-C</kbd> hands your herd back to the pool for others to continue; the next start takes
     walks from the pool again (<code>--no-bank</code> keeps the herd on your machine instead).</p>
@@ -122,15 +160,17 @@ node gpu/pool-bridge.js \
 
   <div id="p-node" hidden>
     <p class="sub">Runs on any machine with Node 20+. No GPU needed: good for spare laptops and old Macs.
-    One process uses one core; start one per core you want to give.</p>
+    One walking thread per core, as many cores as your mode gives.</p>
     <pre><code>git clone https://github.com/knightlie-code/mob-pool
 cd mob-pool
 node worker/cli.js \
   --server https://YOUR-POOL-HOST \
   --address bc1qyour-payout-address \
-  --intensity 0.5 --label my-laptop</code></pre>
-    <p class="note"><code>--intensity</code> is 0.05&ndash;1: the share of that core it uses. It checkpoints
-    to <code>~/.kangaroo-pool/&lt;label&gt;</code> every 30s, and on <kbd>Ctrl-C</kbd> hands its walks
+  --mode <span class="mode-v">hopper</span></code></pre>
+    <p class="note">It prints what it took, e.g. <code>mode Hopper: 5 of 10 cores, full time, below-normal
+    priority</code>. <code>--cores N</code> and <code>--intensity 0.05&ndash;1</code> (the share of each
+    core) override the mode. It checkpoints
+    to <code>~/.kangaroo-pool/</code> every 30s, and on <kbd>Ctrl-C</kbd> hands its walks
     back to the pool for others to continue.</p>
   </div>
 </div>
@@ -153,11 +193,18 @@ hundreds of thousands of them.</p>
 </div>
 <p class="note">GPU figures are RetiredCoder's published numbers for his turbo kernels; the self-test prints
 your card's real speed. CPU and laptop figures were measured on this build; the phone figure is an estimate.
-Every device's points count toward its share of the pool payout, and every device walks the same path, so a
-phone's point can be the one that collides with a GPU's. For #140, a walk has to run a long way before it
+Every device's points count toward its share of the pool payout. Every device starts its walks at its own
+random points but jumps by the same rules, so nobody repeats anyone's work, and a phone's point can be the one
+that collides with a GPU's. For #140, a walk has to run a long way before it
 can be part of a collision, so keep coming back on the same browser or machine: your walks are saved and
 continue where they stopped. There is no iPhone/Android app: app stores prohibit on-device crypto search, so
 phones take part through the <a href="/run.html">browser page</a>.</p>
+
+<h2>What the pool knows about you</h2>
+<p class="sub">Your payout address, and whether you run a CPU, a GPU or a browser. That's all: no name, no
+computer name, no hardware details. You appear on the leaderboard under a name made from your random worker
+ID, like <code>steady-numbat-b04e</code>, which your client prints when it starts. Until the payout, the pool
+publishes only a fingerprint of each payout address; the payout transaction makes the addresses public anyway.</p>
 
 <h2>What it does on your machine</h2>
 <p class="sub">It fetches the pool's blinded target, walks kangaroos, and uploads distinguished points: a
@@ -166,13 +213,22 @@ a wallet. The target it walks is offset by a secret only the pool coordinator kn
 finds on its own is not the puzzle key; turning it into one means brute-forcing that offset, which would take
 more than a hundred GPU-years. That makes theft by a contributor expensive, not impossible. The coordinator
 itself holds the secret and sweeps the prize, so you are trusting whoever runs the pool to pay out, as with
-any mining pool. The full source is open (GPLv3) so you can read every line before running it.</p>
+any mining pool, but you do not have to trust its arithmetic. Every client saves the pool's signed receipt
+for its credit (<code>receipt.json</code> in its data folder). After the payout the pool publishes its whole
+point log and the blinding secret, and <code>node tools/audit.js</code> rechecks every point, the solve, the
+payout and your receipt. Shares under 0.0001 BTC per address go to the other contributors. The full source
+is open (GPLv3) so you can read every line before running it.</p>
 
 <script>
 // the commands point at whichever host is serving this page
 document.querySelectorAll('pre code').forEach((c) => {
   c.innerHTML = c.innerHTML.replaceAll('https://YOUR-POOL-HOST', location.origin);
 });
+// the effort picker rewrites the mode in every command
+document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.mode').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  document.querySelectorAll('.mode-v').forEach((v) => { v.textContent = b.dataset.m; });
+}));
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.setAttribute('aria-pressed', x === b));
   ['docker','gpu','node'].forEach((t) => document.getElementById('p-'+t).hidden = (t !== b.dataset.t));

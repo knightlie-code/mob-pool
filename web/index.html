@@ -300,6 +300,9 @@ footer{font-size:12.5px; color:var(--faint); margin-top:24px; max-width:76ch}
     <div class="splitbar" id="splitbar"></div>
     <div class="splitlegend" id="splitlegend"></div>
     <div class="note" id="splitnote"></div>
+    <div class="note">Paid per payout address, at least 0.0001 BTC each: a smaller share of the 4 BTC goes
+    to everyone else, by work. The 8 BTC cracker share has no minimum. The transaction fee comes out of the
+    owner's 2 BTC.</div>
   </section>
 
   <section class="card c7">
@@ -331,7 +334,7 @@ footer{font-size:12.5px; color:var(--faint); margin-top:24px; max-width:76ch}
 
   <section class="card c12">
     <div class="ch"><h3>Contributors</h3><span class="meta" id="lb-meta">top 8</span></div>
-    <p class="desc">Shares are accepted distinguished points. A sample is spot-verified by recomputing d·G or T + d·G and comparing the x-coordinate, which catches fabricated submissions immediately.</p>
+    <p class="desc">Work is the jumps behind every accepted distinguished point; each point is recomputed from its distance before it counts. "If solved now" is each worker's part of the 4 BTC pot; under 0.0001 BTC per address it goes to the rest.</p>
     <div class="tablewrap">
     <table>
       <thead><tr>
@@ -341,6 +344,7 @@ footer{font-size:12.5px; color:var(--faint); margin-top:24px; max-width:76ch}
       <tbody id="lb"></tbody>
     </table>
     </div>
+    <p class="note" id="ledger-note" hidden></p>
   </section>
 
 </div>
@@ -619,15 +623,16 @@ function drawSplit(key) {
 }));
 
 // ---- leaderboard ----
+// made-up contributors for the offline demo, named the way the pool names real ones (src/names.js)
 const WORKERS = [
-  ['rig-norrland',   '8 × RTX 5090', 154.4, 24.1, 1],
-  ['hashbarn',       '6 × RTX 4090', 87.0,  13.6, 1],
-  ['anon-4f29c1',    '4 × RTX 4090', 58.0,  9.1,  1],
-  ['quietfan',       '3 × RTX 5090', 57.9,  8.3,  1],
-  ['garage-cluster', '4 × RTX 3090', 21.2,  4.4,  1],
-  ['mk-desktop',     '1 × RTX 4090', 14.5,  2.6,  1],
-  ['loft-miner',     '2 × RTX 4080', 19.4,  2.2,  0],
-  ['cpu-only-dave',  '32 × Zen 5',   1.4,   0.4,  1]
+  ['steady-numbat-b04e',   'GPU', 154.4, 24.1, 1],
+  ['swift-quokka-71c2',    'GPU', 87.0,  13.6, 1],
+  ['jolly-bilby-4f29',     'GPU', 58.0,  9.1,  1],
+  ['quiet-wombat-09d3',    'GPU', 57.9,  8.3,  1],
+  ['dusty-galah-e815',     'GPU', 21.2,  4.4,  1],
+  ['keen-echidna-3a60',    'GPU', 14.5,  2.6,  1],
+  ['misty-quoll-c7b1',     'GPU', 19.4,  2.2,  0],
+  ['plucky-dingo-52fe',    'CPU', 1.4,   0.4,  1]
 ];
 const shareCell = (pct, max, d) =>
   `<span class="share"><i><b style="width:${max ? Math.max(pct / max * 100, 2) : 0}%"></b></i>${pct.toFixed(d)}%</span>`;
@@ -676,8 +681,12 @@ async function live() {
   if (s.solved) {
     $('live-word').textContent = 'Solved';
     banner.style.borderLeftColor = 'var(--good)';
-    banner.innerHTML = `<strong>Solved.</strong> Private key recovered: <code>${esc(s.solved.key)}</code>. ` +
-      `Payouts computed by the split below.`;
+    banner.innerHTML = s.solved.key
+      ? `<strong>Solved and paid.</strong> Private key: <code>${esc(s.solved.key)}</code>. ` +
+        (s.payoutTxids.length ? `Payout: ${s.payoutTxids.map((t) => `<code>${esc(t.slice(0, 16))}…</code>`).join(', ')}. ` : '') +
+        `The point log and blinding secret are published: <code>node tools/audit.js --server ${esc(location.origin)}</code> rechecks everything.`
+      : `<strong>Solved</strong> by a collision between ${esc(s.solved.by)} and ${esc(s.solved.other)}. ` +
+        `The prize is being paid out; the key, the blinding secret and the full point log are published with the payout transaction.`;
   } else {
     const which = /^test/.test(String(s.puzzle)) ? `${s.bits}-bit test key` : `Puzzle #${s.puzzle}`;
     $('live-word').textContent = `Live · ${which} · ${s.activeWorkers} of ${s.registeredWorkers} workers active`;
@@ -746,9 +755,18 @@ async function live() {
     const max = lb.workers.length ? lb.workers[0].pct : 0;
     $('lb-meta').textContent = lb.workers.length ? plural(lb.workers.length, 'contributor') : '';
     $('lb').innerHTML = lb.workers.map((w, i) =>
-      row(i, esc(w.label), esc(w.device), '—', si(w.shares), w.pct, max,
-          (4 * w.pct / 100).toFixed(4) + ' BTC', w.active, 'idle')).join('') ||
+      row(i, esc(w.name), esc(w.kind), '—', si(w.shares), w.pct, max,
+          w.payStatus === 'below-minimum' ? '<span class="muted">below minimum</span>'
+            : w.payStatus === 'no-address' ? '<span class="muted">no address</span>'
+            : fmt(w.payoutSats / 1e8, 6) + ' BTC', w.active, 'idle')).join('') ||
       '<tr><td colspan="8" class="muted" style="padding:22px 0;text-align:center">No contributors yet. <a href="/run.html">Start one in your browser</a>.</td></tr>';
+  }
+  if (s.ledgerHead && s.ledgerHead.lines) {
+    $('ledger-note').hidden = false;
+    $('ledger-note').innerHTML = `Signed ledger: ${s.ledgerHead.lines.toLocaleString('en-US')} points, sha256 ` +
+      `<code>${esc(s.ledgerHead.sha256.slice(0, 16))}…</code> (<a href="/api/ledger">/api/ledger</a>, ` +
+      `<a href="/api/ledger/credits">credits</a>). Every worker gets a signed receipt for its credit. ` +
+      `Recheck it all: <code>node tools/audit.js --server ${esc(location.origin)}</code>`;
   }
   setTimeout(live, 3000);
 }

@@ -9,6 +9,9 @@ import { Pool } from '../coordinator/pool.js';
 import { getPuzzle } from '../src/puzzles.js';
 import { Herd, cryptoRandomBig, dHex, xKey } from '../src/rck.js';
 
+const ADDRESSES = ['BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4', 'bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0',
+  '3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy', '1QKBaU6WAeycb3DbKbLBkX7vJiaS8r42Xo'];   // valid mainnet addresses (test vectors)
+
 const ids = process.argv.slice(2).map(Number);
 let allOk = true;
 
@@ -51,15 +54,19 @@ for (const id of ids.length ? ids : [30, 35, 40]) {
   const blindHidden = pool.ctx.Q[0] !== pool.P[0];
   const lowLevel = pool.ledger.get('w3');
   const unitOk = !lowLevel || Math.abs(lowLevel.work / lowLevel.dps - 2 ** (dpTop - 3)) < 1e-9;
-  const pay = pool.payout();
-  const sum = pay.owner + pay.cracker.reduce((a, c) => a + c.btc, 0) + pay.pool.reduce((a, c) => a + c.btc, 0);
-  const ok = keyOk && blindHidden && fraudOk && replayOk !== false && unitOk && Math.abs(sum - 14) < 1e-9;
+  const pay = pool.payout((w) => ADDRESSES[Number(w.slice(1))] || '');
+  const sum = pay.outputs.reduce((a, o) => a + o.sats, pay.operatorSats);
+  const crackerPaid = pay.outputs.reduce((a, o) => a + o.crackerSats, 0n);
+  const payOk = sum === pay.prizeSats && crackerPaid === pay.crackerPot && pay.operatorSats >= pay.prizeSats * 2n / 14n;
+  const keyHidden = !!pool.stats().solved && pool.stats().solved.key === undefined;
+  const ok = keyOk && blindHidden && fraudOk && replayOk !== false && unitOk && payOk && keyHidden;
   allOk &&= ok;
   console.log(`#${id}: ${ok ? 'PASS' : 'FAIL'}  key ${s ? s.key : '-'} ${keyOk ? '(matches)' : '(WRONG)'}` +
     `  collision ${s ? `${s.byWorker} x ${s.otherWorker}` : '-'}  ${jumps.toLocaleString()} jumps` +
     ` (K=${(jumps / 2 ** (range / 2)).toFixed(2)})  ${Date.now() - t0} ms`);
   console.log(`      blinded=${blindHidden} forgedRejected=${fraudOk} replayEarnsNothing=${replayOk}` +
-    ` lowDPcreditPerPoint=${lowLevel ? lowLevel.work / lowLevel.dps : '-'} payoutSum=${sum}`);
+    ` lowDPcreditPerPoint=${lowLevel ? lowLevel.work / lowLevel.dps : '-'} payoutSats=${sum} crackerPaid=${crackerPaid}` +
+    ` keyOutOfStats=${keyHidden}`);
 }
 console.log(allOk ? 'ALL PASS' : 'SOME FAILED');
 process.exit(allOk ? 0 : 1);

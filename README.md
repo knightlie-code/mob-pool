@@ -6,9 +6,10 @@ instead of brute force. Kangaroo work pools well: everyone's points go into one 
 key falls out when two walks meet.
 
 Join from an NVIDIA GPU, a CPU, or a browser tab on a phone or an old laptop. Give as much or as
-little as you like, for as long as you like, and stop whenever you want. Every client walks exactly the
-same path as RetiredCoder's RCKangaroo, so a phone's point and a 4090's point can be the two halves of
-the winning collision.
+little as you like, for as long as you like, and stop whenever you want. Every client starts its walks
+at its own random points but jumps by exactly the same rules as RetiredCoder's RCKangaroo. So nobody
+repeats anyone's work, and when a phone's walk lands anywhere a 4090's walk has been, the two meet: a
+phone's point and a 4090's point can be the two halves of the winning collision.
 
 The puzzles are public challenges, funded by their creator in 2015. This touches no wallet that was
 not published as a puzzle.
@@ -18,19 +19,31 @@ not published as a puzzle.
 **Browser (phones, laptops).** Open the pool's website, press **Run in browser**, enter your Bitcoin
 payout address, choose how hard to work and press Start. Press Stop or close the tab whenever you like.
 
+**Pick your effort.** The CPU and GPU workers take `--mode`:
+
+| Mode | | CPU | GPU | Priority |
+|---|---|---|---|---|
+| `joey` | rides along in the background; you won't notice it | ¼ of the cores, half pace | computes 25% of the time | lowest |
+| `hopper` (default) | a steady all-day worker | ½ of the cores, full pace | computes 60% of the time | below normal |
+| `bigred` | every core, flat out: let's crack this | every core, full pace | computes 100% of the time | normal |
+
+Lowest priority means your own programs always go first. `--cores N` and `--intensity 0.05–1` (the
+share of each core's time, or of each GPU's) override the mode. Credit is per jump, so a Joey's work
+counts exactly like Big Red's; there is just less of it.
+
 **CPU.** Needs Node 20+. Clone this repository, then:
 
 ```
-node worker/cli.js --server https://POOL-ADDRESS --address bc1q... --intensity 0.5 --label my-laptop
+node worker/cli.js --server https://POOL-ADDRESS --address bc1q... --mode hopper
 ```
 
-One process uses one core, so start one per core you want to give. `--intensity` (0.05 to 1) is the
-share of that core it uses. Docker instead:
+It runs one walking thread per core and prints what it took, e.g. `mode Hopper: 5 of 10 cores, full
+time, below-normal priority`. Docker instead (`docker stop` hands the walks back, like Ctrl-C):
 
 ```
 docker build -f worker/Dockerfile -t kangaroo-cpu .
-docker run -d --name kangaroo-cpu --restart unless-stopped -v kangaroo-cpu:/data \
-  -e SERVER=https://POOL-ADDRESS -e ADDRESS=bc1q... -e INTENSITY=0.5 kangaroo-cpu
+docker run -d --name kangaroo-cpu --restart unless-stopped --stop-timeout 60 -v kangaroo-cpu:/data \
+  -e SERVER=https://POOL-ADDRESS -e ADDRESS=bc1q... -e MODE=hopper kangaroo-cpu
 ```
 
 **NVIDIA GPU.** Linux or Windows with the NVIDIA driver and CUDA Toolkit 12.x (12.8 for RTX 50xx):
@@ -38,16 +51,23 @@ docker run -d --name kangaroo-cpu --restart unless-stopped -v kangaroo-cpu:/data
 ```
 gpu/build.sh                  # Windows: gpu\build.cmd
 node gpu/selftest.js          # must finish with "SELFTEST: PASS"
-node gpu/pool-bridge.js --server https://POOL-ADDRESS --address bc1q... --label my-rig
+node gpu/pool-bridge.js --server https://POOL-ADDRESS --address bc1q... --mode hopper
 ```
 
 Run the self-test first and do not join if it fails. It solves a throwaway key on your card and
-replays your card's walks in JavaScript to prove they match everyone else's. The GPU worker has been
-checked against a CPU emulator of the kernel; the self-test is how each real card proves itself.
+replays your card's walks in JavaScript to prove they match everyone else's. Joey and Hopper leave the
+card idle between bursts, so it runs cooler and quieter; a game still shares the card, so stop the
+worker while you play. The GPU worker has been checked against a CPU emulator of the kernel; the
+self-test is how each real card proves itself.
 Docker and every option are in [gpu/README.md](gpu/README.md).
 
 The pool website's **Download** page shows these commands with the pool's real address filled in.
 Without `--address` you still contribute, but no payout can reach you.
+
+**Privacy.** The pool takes no name and nothing about your machine except whether it is a CPU, a GPU
+or a browser. You appear on the leaderboard under a name made from your random worker id, like
+`steady-numbat-b04e`; your client prints yours. `--label` only names the data folder on your own
+machine. Your payout address stays private until the payout transaction makes it public anyway.
 
 **Stopping.** Ctrl-C (or Stop in the browser) hands your unfinished walks back to the pool, and the
 next person to start continues them, so stopping early wastes nothing. Points you already reported
@@ -60,10 +80,20 @@ If the key is found, the 14 BTC are split three ways:
 - **8 BTC to the cracker.** A key is found when two points collide; the two contributors who reported
   them share the 8.
 - **4 BTC to everyone**, in proportion to credited work.
-- **2 BTC to the pool operator.**
+- **2 BTC to the pool operator**, who also pays the transaction fee out of it, so everyone else gets
+  exactly their share.
 
-Each accepted point is credited with the expected number of jumps it took to find it. The site's
-leaderboard shows everyone's credit live.
+Each accepted point is credited with the expected number of jumps it took to find it. Work is added
+up per payout address, so several machines with one address count as one.
+
+- **Minimum payout: 0.0001 BTC per address.** A smaller share of the 4 BTC is not sent; it goes to
+  everyone else, in proportion to work. The 8 BTC cracker share has no minimum.
+- **Only valid mainnet addresses can be paid** (`bc1q…`, `bc1p…`, `1…`, `3…`). Work under a missing
+  or mistyped address is left out of the split the same way, and a cracker share it would have had
+  joins the 4 BTC. Check your address before you start.
+
+The site's leaderboard shows everyone's credit, and what each address would get if the key were found
+now. The rules are code: `coordinator/payout.js`.
 
 ## Your odds
 
@@ -87,11 +117,22 @@ GPU figures are RetiredCoder's. CPU and browser figures were measured on this co
 - **You trust the pool operator to pay out.** The pool holds the secret that turns a found key into
   the puzzle key, and sweeps the prize. Nothing in the protocol forces it to pay, the same as any
   mining pool.
+- **You don't have to trust its arithmetic.** The pool publishes everyone's credit as it goes, with a
+  fingerprint of each payout address (`/api/ledger/credits`; `tools/audit.js --address bc1q…` finds
+  yours), and signs the SHA-256 of its point log. Every submit returns a
+  signed receipt of your credit, which the clients keep (`receipt.json` in the data folder; the browser
+  page offers a download). Once the prize is paid, the pool publishes the whole point log, the
+  blinding secret, the key and the payout addresses, and `node tools/audit.js --server https://POOL-ADDRESS --receipt
+  receipt.json` rechecks every point, the solve, the payout, the payout transaction and your receipt.
+  Shorting anyone would be provable by anyone.
+- **The point log stays private until then.** Tame points are plain multiples of G, so anyone
+  searching #140 with the same jump rules could use them to find the real key.
 - **No contributor can quietly take the prize.** Workers search a blinded target, so a key a worker
   finds on its own is not the puzzle key. Turning it into one means brute-forcing a 131-bit secret
   offset: more than a hundred RTX-4090-years. And the winning collision is almost never between two of
   one worker's own points (10% of the pool gives about a 1% chance).
-- **Only the pool sees everyone's points**, so only it can solve a collision between two workers.
+- **Only the pool sees everyone's points** until the payout, so only it can solve a collision between
+  two workers.
 - **The code is all here.** Read it before you run it.
 
 ## How it works
@@ -130,6 +171,7 @@ node test/solve-core.js 30 35 40   # blinding, collisions across DP levels, frau
 node test/e2e.js 40                # a pool and CPU workers solve puzzle #40 over HTTP, restart, state persists
 node test/bank.js                  # a walk handed between workers continues exactly
 node gpu/selftest.js --emu         # the GPU worker on a CPU emulator: hand back, continue, crash, resume, solve
+node test/payout.js                # the payout rules, addresses, and the audit catching a doctored log
 ```
 
 The GPU check replays the walks the GPU continued in JavaScript, and each must land on exactly the
@@ -143,12 +185,15 @@ src/secp.js            secp256k1 over BigInt, fixed-base tables, batch inversion
 src/rck.js             the RCKangaroo v4 walk, DP test, collision solver (Node and browser)
 src/puzzles.js         test vectors #30–#45 and #140
 src/bank-client.js     hands walks to and from the pool's bank; used by every client
-coordinator/pool.js    blinding, verification, credit, collisions, payout split
-coordinator/store.js   append-only point log
+coordinator/pool.js    blinding, verification, credit, collisions
+coordinator/payout.js  the payout rules: split, minimum, addresses
+coordinator/store.js   the point log, which is the ledger: append-only, hashed
+coordinator/ledger.js  signed log heads and receipts
 coordinator/bank.js    the bank of walks: free walks, held walks, leases, allowances
 coordinator/server.js  HTTP API and the website
 Dockerfile             the pool server image
-worker/cli.js          CPU worker with checkpointing
+src/modes.js           the effort modes (Joey, Hopper, Big Red)
+worker/cli.js          CPU worker: one walking thread per core, checkpointing
 worker/Dockerfile      CPU worker image
 web/                   the website: dashboard, browser worker, download page
 gpu/rckangaroo/        RCKangaroo v4.0 fork with pool mode and herd checkpoints (GPLv3)
@@ -158,7 +203,8 @@ gpu/selftest.js        one-command GPU test against a throwaway local pool
 gpu/verify-walk.js     replays GPU walks in JavaScript against the GPU's own reports
 gpu/emu/               CPU emulator of the CUDA runtime and reference kernel, for testing without a GPU
 vendor/RCKangaroo/     unmodified upstream, for comparing with the fork
-test/                  pool, bank and end-to-end tests
+tools/audit.js         rechecks the pool's books: log, receipts, every point, the solve, the payout
+test/                  pool, bank, payout and end-to-end tests
 ```
 
 ## License

@@ -24,6 +24,9 @@ Host code only (`RCKangaroo.cpp`, `GpuKang.cpp/.h`, `utils.cpp/.h`, `CMakeLists.
   herd bank (point, distance, type, 2-cycle flag), tame ones into tame slots and wild ones into wild
   slots; the rest of the herd starts fresh. The file becomes `.seed.used` and is deleted at the first
   checkpoint, so a crash in between loads it again.
+- `-pool-duty N` (1 to 100, default 100): after each kernel batch the card rests for (100 − N)/N of the
+  time that batch took, so it computes N% of the time. It rests in naps of at most 50 ms, so a stop is
+  still seen at once. The bridge sets it from the effort mode.
 - `-pool-info`: prints `INFO GPU <n> kangaroos <herd size> turbo <0|1>` per card and exits, so the bridge
   knows how many walks to ask the bank for.
 - Kangaroo start points come from `std::random_device` instead of the clock, so two rigs started in the
@@ -50,7 +53,11 @@ Docker (Linux with the NVIDIA Container Toolkit, or Docker Desktop on WSL2):
 ```
 docker build -f gpu/Dockerfile -t kangaroo-gpu .
 docker run --rm --gpus all kangaroo-gpu selftest
+docker run -d --name kangaroo-gpu --restart unless-stopped --stop-timeout 120 --gpus all \
+  -v kangaroo-gpu:/data -e SERVER=https://POOL -e ADDRESS=bc1q... -e MODE=hopper kangaroo-gpu
 ```
+
+`docker stop kangaroo-gpu` is Ctrl-C: the herd goes back to the bank. `--stop-timeout` gives it time to.
 
 ## Self-test: run this before joining
 
@@ -86,16 +93,31 @@ the host code and the walk can be tested anywhere.
 ## Join a pool
 
 ```
-node gpu/pool-bridge.js --server https://POOL --address bc1q... --label my-rig [--gpus 01]
+node gpu/pool-bridge.js --server https://POOL --address bc1q... --mode hopper [--gpus 01]
 ```
+
+**Effort modes.** Pick how hard the cards work:
+
+| Mode | | Card computes | Priority |
+|---|---|---|---|
+| `joey` | rides along in the background | 25% of the time | lowest |
+| `hopper` (default) | a steady all-day worker | 60% of the time | below normal |
+| `bigred` | every card flat out: let's crack this | 100% | normal |
+
+Between batches the card sits idle, so Joey and Hopper run cooler, quieter and on less power, and the
+desktop stays smooth. A game shares the card in slices with the worker, so stop the worker while you
+play. `--intensity 0.4` sets the share of time directly (0.05 to 1). Priority is the operating
+system's: the CPU thread that feeds each card yields to your other programs.
 
 | Option | Default | |
 |---|---|---|
 | `--server` | `$SERVER` | pool URL |
 | `--address` | `$ADDRESS` | payout address |
-| `--label` | `<hostname>-gpu` | name on the leaderboard; also names the data folder |
+| `--mode` | `$MODE`, else `hopper` | `joey`, `hopper` or `bigred` |
+| `--intensity` | from the mode | share of time each card computes, 0.05 to 1 (`$INTENSITY`) |
+| `--label` | `<hostname>-gpu` | names the data folder on this machine; never sent to the pool |
 | `--gpus` | all | RCKangaroo's `-gpu` list, e.g. `0` or `013` |
-| `--data` | `~/.kangaroo-pool/<label>` | identity, herd checkpoints, unsent points |
+| `--data` | `~/.kangaroo-pool/<label>` | identity, herd checkpoints, unsent points, your receipt |
 | `--state-sec` | 300 | checkpoint interval |
 | `--bin` | `gpu/rckangaroo/build/bin/rckangaroo` or `$RCK_BIN` | |
 | `--bank-sync-min` | 60 | how often each GPU's herd is copied to the pool's herd bank |
@@ -115,7 +137,7 @@ the bridge keeps walks alive across contributors:
 - Ctrl-C asks the binary to checkpoint and exit, sends what is queued, then hands the herd back to the
   bank and deletes the local checkpoint. If points are still unsent (server unreachable), the herd stays
   on this machine instead and resumes next start.
-- A rig that disappears without stopping keeps its herd for `BANK_LEASE_HOURS` (12 by default). After
+- A rig that disappears without stopping keeps its herd for 12 hours. After
   that the bank gives it to others, and when the rig returns it starts from the bank rather than walk the
   same trails twice.
 
@@ -127,7 +149,8 @@ bridge restarts it (5 s, doubling to 60 s). A server answer that a point is inva
 means the card is computing wrong, usually from overclocking or heat.
 
 Keep the data folder. It holds your worker identity (and so your credit), the herd checkpoint while the
-rig runs (several tens of MB on a big card), and unsent points.
+rig runs (several tens of MB on a big card), unsent points, and `receipt.json`: the pool's signed
+statement of your credit, which `tools/audit.js` checks against the point log after the payout.
 
 ## Checking a real GPU by hand
 

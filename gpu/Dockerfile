@@ -3,8 +3,9 @@
 #   docker build -f gpu/Dockerfile -t kangaroo-pool-gpu .
 # Self-test (needs the NVIDIA Container Toolkit), then join:
 #   docker run --rm --gpus all kangaroo-pool-gpu selftest
-#   docker run -d --gpus all -v kpool:/data -e SERVER=https://pool.example \
-#     -e ADDRESS=bc1q... -e LABEL=rig-1 kangaroo-pool-gpu
+#   docker run -d --gpus all --stop-timeout 120 -v kpool:/data -e SERVER=https://pool.example \
+#     -e ADDRESS=bc1q... -e MODE=hopper kangaroo-pool-gpu
+# MODE is joey, hopper or bigred (INTENSITY overrides it). `docker stop` hands the herd back.
 # The herd checkpoint lives in /data, so keep that volume between runs.
 
 FROM nvidia/cuda:12.8.0-devel-ubuntu22.04 AS build
@@ -22,7 +23,7 @@ COPY worker ./worker
 COPY coordinator ./coordinator
 COPY gpu/pool-bridge.js gpu/seed.js gpu/selftest.js gpu/verify-walk.js ./gpu/
 COPY --from=build /src/build/bin/ /app/gpu/bin/
-ENV RCK_BIN=/app/gpu/bin/rckangaroo SERVER="" ADDRESS="" LABEL="docker-gpu" GPUS="" \
+ENV RCK_BIN=/app/gpu/bin/rckangaroo SERVER="" ADDRESS="" GPUS="" MODE="hopper" INTENSITY="" \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility
 VOLUME /data
-ENTRYPOINT ["sh","-c","if [ \"$1\" = selftest ]; then shift; exec node gpu/selftest.js --bin \"$RCK_BIN\" \"$@\"; fi; exec node gpu/pool-bridge.js --server \"$SERVER\" --address \"$ADDRESS\" --label \"$LABEL\" --data /data ${GPUS:+--gpus \"$GPUS\"} \"$@\"","--"]
+ENTRYPOINT ["sh","-c","if [ \"$1\" = selftest ]; then shift; exec node gpu/selftest.js --bin \"$RCK_BIN\" \"$@\"; fi; exec node gpu/pool-bridge.js --server \"$SERVER\" --address \"$ADDRESS\" --data /data ${GPUS:+--gpus \"$GPUS\"} \"$@\"","--"]

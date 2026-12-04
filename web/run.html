@@ -70,8 +70,8 @@ input[type=range]{width:100%;accent-color:var(--accent);height:26px}
 
 <div class="banner">
   <strong>Honest about your device.</strong> A phone or laptop in a browser is fifty thousand to a few
-  hundred thousand times slower than an RTX 4090, so your slice of the pot will be small. It is real: your browser walks the
-  exact same kangaroo path as the GPU clients, every point it finds is verified, stored and credited by
+  hundred thousand times slower than an RTX 4090, so your slice of the pot will be small. It is real: your browser starts its own
+  walks but jumps by exactly the same rules as the GPU clients, so its walks can meet theirs; every point it finds is verified, stored and credited by
   the work it proves, and when you stop or close the tab your unfinished walks go back to the pool for
   the next person to continue, so none of your walking is thrown away. Big machines
   belong on the <a href="/download.html">download client</a>.
@@ -82,6 +82,9 @@ input[type=range]{width:100%;accent-color:var(--accent);height:26px}
 
   <label for="addr">Your Bitcoin payout address <span style="color:var(--muted)">— where your share lands if the pool wins</span></label>
   <input type="text" id="addr" placeholder="bc1q… or 1… (leave blank to contribute anonymously)" autocomplete="off" spellcheck="false">
+  <p class="note" style="border:0;margin:6px 0 0">A mainnet address: bc1q…, bc1p…, 1… or 3…. Check it twice:
+  a mistyped address cannot be paid. Your share of the 4 BTC pot is sent if it reaches 0.0001 BTC; the
+  8 BTC cracker share has no minimum.</p>
 
   <div style="margin:18px 0 6px">
     <label for="intensity">How much of this device to donate <span class="intensity-val" id="iv">50%</span></label>
@@ -102,10 +105,17 @@ input[type=range]{width:100%;accent-color:var(--accent);height:26px}
     <div class="stat"><div class="k">This session</div><div class="v" id="s-time">0s</div></div>
     <div class="stat"><div class="k">Pool total</div><div class="v" id="s-pool">—</div></div>
   </div>
+  <div class="note" id="you"></div>
   <div class="note" id="ck">Your browser continues walks other contributors started, and when you stop or close the tab it
   hands them back to the pool, so the walks keep going without you. Points not yet sent are kept in this browser and go
   out next time, under the same contributor ID.</div>
 </div>
+
+<p class="note" id="receipt-p" hidden style="border:0">
+  <a id="receipt" href="#">Download your receipt</a>: the pool's signed statement of the work credited to this
+  browser. Keep it. After the payout, anyone can check it against the published point log, so the pool
+  cannot quietly cut your share.
+</p>
 
 <p class="note" style="border:0">
   Distinguished points are the only thing that leaves your device: a 16-byte piece of a coordinate and a distance,
@@ -119,6 +129,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:26px}
 <script type="module">
 import { parseD } from '/src/rck.js';
 import { syncBody } from '/src/bank-client.js';
+import { publicName } from '/src/names.js';
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => { for (const [u, v] of [['E',1e18],['P',1e15],['T',1e12],['G',1e9],['M',1e6],['K',1e3]]) if (n >= v) return (n/v).toFixed(2)+u; return String(Math.round(n)); };
 const SERVER = location.origin;
@@ -127,7 +138,7 @@ let worker = null, startT = 0, timer = null, job = null, banked = 0;
 const CK_KEY = 'kangaroo-rck-ckpt';      // { target, herd, pending, synced }
 const CREDS_KEY = 'kangaroo-rck-creds';  // { workerId, token, dpBits, target, address }
 const ADDR_KEY = 'kangaroo-addr';
-const LABEL_KEY = 'kangaroo-label';
+const RECEIPT_KEY = 'kangaroo-receipt';  // the pool's signed statement of this browser's credit
 $('addr').value = localStorage.getItem(ADDR_KEY) || '';
 $('intensity').addEventListener('input', () => $('iv').textContent = $('intensity').value + '%');
 const load = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
@@ -148,6 +159,23 @@ async function loadTarget() {
 }
 loadTarget();
 pollPool();
+showReceipt();
+
+// The latest signed receipt, as a file the contributor can keep (tools/audit.js checks it).
+function showName(workerId) {
+  $('you').textContent = `You appear on the leaderboard as ${publicName(workerId)}. The pool never sees a name.`;
+}
+{ const c = load(CREDS_KEY); if (c && c.workerId) showName(c.workerId); }
+localStorage.removeItem('kangaroo-label');   // older versions kept a made-up name here
+
+function showReceipt() {
+  const r = load(RECEIPT_KEY);
+  if (!r || !r.dps) return;
+  const a = $('receipt');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(r, null, 1)], { type: 'application/json' }));
+  a.download = `kangaroo-receipt-${r.worker}.json`;
+  $('receipt-p').hidden = false;
+}
 
 async function pollPool() {
   try { const s = await (await fetch(SERVER + '/api/stats')).json();
@@ -158,8 +186,6 @@ async function pollPool() {
 $('go').addEventListener('click', () => {
   const address = $('addr').value.trim();
   localStorage.setItem(ADDR_KEY, address);
-  let label = localStorage.getItem(LABEL_KEY);
-  if (!label) { label = 'browser-' + Math.random().toString(36).slice(2, 7); localStorage.setItem(LABEL_KEY, label); }
   const intensity = Number($('intensity').value) / 100;
 
   // same contributor ID across visits, unless the target or payout address changed
@@ -169,7 +195,7 @@ $('go').addEventListener('click', () => {
   worker = new Worker('/browser-worker.js', { type: 'module' });
   worker.onmessage = (e) => handle(e.data, address);
   worker.postMessage({ type: 'start', server: SERVER, job, creds, intensity, checkpoint: load(CK_KEY),
-    profile: { payoutAddress: address, label, device: navigator.platform || 'browser' } });
+    profile: { payoutAddress: address, kind: 'browser' } });   // no name, nothing about the device
 
   startT = Date.now();
   $('status').innerHTML = '<span class="pulse"></span>Measuring this device…';
@@ -201,12 +227,16 @@ function handle(m, address) {
     banked = m.banked || 0;
   } else if (m.type === 'registered') {
     localStorage.setItem(CREDS_KEY, JSON.stringify({ ...m.creds, address }));
+    showName(m.creds.workerId);
   } else if (m.type === 'stat') {
     $('status').innerHTML = `<span class="pulse"></span>Searching · 1 point = ${fmt(2 ** m.dpBits)} jumps` +
       (banked ? ` · continuing ${banked} walks other people started` : '') +
       (m.pending ? ` · ${m.pending} waiting to send` : '');
     $('s-rate').textContent = fmt(m.rate) + '/s';
     $('s-dps').textContent = fmt(m.work);
+  } else if (m.type === 'receipt') {
+    try { localStorage.setItem(RECEIPT_KEY, JSON.stringify(m.receipt)); } catch {}
+    showReceipt();
   } else if (m.type === 'checkpoint') {
     try { localStorage.setItem(CK_KEY, JSON.stringify(m.data)); } catch {}
   } else if (m.type === 'solved') {

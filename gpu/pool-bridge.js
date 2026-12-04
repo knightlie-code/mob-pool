@@ -12,8 +12,13 @@
 //     (--no-bank keeps the herd on this machine only, as before)
 //
 //   node gpu/pool-bridge.js --server https://pool.example --address bc1q... \
-//        [--label rig-1] [--gpus 01] [--bin path/to/rckangaroo] [--data dir]
-//        [--no-bank] [--bank-sync-min 60]
+//        [--mode joey|hopper|bigred] [--intensity 0.05..1] [--label rig-1] [--gpus 01]
+//   --label only names the data folder on this machine; the pool is never sent a name.
+//        [--bin path/to/rckangaroo] [--data dir] [--no-bank] [--bank-sync-min 60]
+//
+// Modes (src/modes.js): joey computes 25% of the time and rests in between, so the
+// card stays cool and the desktop smooth; hopper 60% (the default); bigred 100%.
+// --intensity sets the share directly.
 //
 // Ctrl-C asks the binary to checkpoint and exit, sends what is left, hands the
 // herd back to the pool's bank, then quits.
@@ -28,6 +33,8 @@ import { PROTOCOL, makeContext } from '../src/rck.js';
 import { decompress } from '../src/secp.js';
 import { bankTakeRaw, bankSync, bankCheck } from '../src/bank-client.js';
 import { writeSeed, readHerd, readSeedRecords } from './seed.js';
+import { publicName } from '../src/names.js';
+import { MODES, modeKey, priorityWords } from '../src/modes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const argv = parseArgs(process.argv.slice(2));
@@ -35,6 +42,12 @@ const SERVER = (argv.server || process.env.SERVER || 'http://localhost:8140').re
 const ADDRESS = argv.address || process.env.ADDRESS || '';
 const LABEL = argv.label || process.env.LABEL || `${os.hostname()}-gpu`;
 const GPUS = argv.gpus || process.env.GPUS || '';
+const MODE_KEY = modeKey(argv.mode ?? process.env.MODE);
+if (!MODE_KEY) { console.error(`unknown mode "${argv.mode ?? process.env.MODE}": use joey, hopper or bigred`); process.exit(2); }
+const MODE = MODES[MODE_KEY];
+const INTENSITY_SET = argv.intensity ?? process.env.INTENSITY;
+const DUTY = INTENSITY_SET !== undefined && INTENSITY_SET !== '' && Number.isFinite(Number(INTENSITY_SET))
+  ? Math.round(Math.min(1, Math.max(0.05, Number(INTENSITY_SET))) * 100) : MODE.gpuDuty;   // percent
 const EXE = process.platform === 'win32' ? 'rckangaroo.exe' : 'rckangaroo';
 const BIN = path.resolve(argv.bin || process.env.RCK_BIN || path.join(__dirname, 'rckangaroo', 'build', 'bin', EXE));
 const DATA = path.resolve(argv.data || process.env.DATA || path.join(os.homedir(), '.kangaroo-pool', safe(LABEL)));
@@ -45,6 +58,7 @@ const SYNC_MS = Number(argv['bank-sync-min'] || process.env.BANK_SYNC_MIN || 60)
 fs.mkdirSync(DATA, { recursive: true });
 const ID_FILE = path.join(DATA, 'worker.json');
 const PENDING_FILE = path.join(DATA, 'pending.json');
+const RECEIPT_FILE = path.join(DATA, 'receipt.json');   // the pool's signed word on your credit: keep it
 const BANK_FILE = path.join(DATA, 'bank.json');   // which GPU herds the pool's bank holds a copy of
 
 const readJSON = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -162,8 +176,8 @@ function queueSync(idx, release = false) {
 }
 
 async function register() {
-  const reg = await api('/api/register', { payoutAddress: ADDRESS, label: LABEL,
-    device: `GPU ${GPUS || 'all'} @ ${os.hostname()}`.slice(0, 40), dpBits: job.dpBits });
+  // nothing about you or this machine: the label only names the data folder here
+  const reg = await api('/api/register', { payoutAddress: ADDRESS, kind: 'gpu', dpBits: job.dpBits });
   id = { server: SERVER, target: job.targetX, workerId: reg.workerId, token: reg.token, dpBits: reg.dpBits };
   writeJSON(ID_FILE, id);
   log(`registered ${id.workerId} at DP ${id.dpBits}`);
@@ -175,8 +189,11 @@ function startChild() {
     '-dp', String(gpuDp), '-pool-dp', String(id.dpBits),
     '-state', prefix, '-state-sec', String(STATE_SEC)];
   if (GPUS) args.push('-gpu', GPUS);
+  if (DUTY < 100) args.push('-pool-duty', String(DUTY));
   log(`starting ${BIN} (gpu DP ${gpuDp}, pool DP ${id.dpBits})`);
   const c = spawn(BIN, args, { cwd: path.dirname(BIN), stdio: ['pipe', 'pipe', 'inherit'] });
+  // the card's host thread can keep a CPU core busy while it waits; let other apps come first
+  try { if (MODE.priority > 0) os.setPriority(c.pid, MODE.priority); } catch { /* not allowed: normal priority */ }
   c.stdin.on('error', () => {});
   readline.createInterface({ input: c.stdout }).on('line', (raw) => {
     const line = raw.replace(/\r$/, '');
@@ -212,6 +229,7 @@ async function runChild() {
   }
 }
 
+let lastReceipt = -1;
 async function sendOnce() {
   if (!queue.length) return;
   const batch = queue.slice(0, 5000);
@@ -225,6 +243,7 @@ async function sendOnce() {
     }
     for (const p of batch) origin.delete(p.x);
     credited += r.credited || 0;
+    if (r.receipt && r.receipt.bytes !== lastReceipt) { lastReceipt = r.receipt.bytes; writeJSON(RECEIPT_FILE, r.receipt); }
     if (r.solved && !solved) {
       solved = true;
       log(`*** POOL SOLVED (${r.solved.by} x ${r.solved.other}) ***`);
@@ -260,6 +279,7 @@ function stop() {
 
 async function main() {
   log(`kangaroo pool GPU bridge -> ${SERVER}`);
+  log(`mode ${MODE.name}: GPUs compute ${DUTY}% of the time${DUTY < 100 ? ' and rest in between' : ''}, CPU side at ${priorityWords(MODE.priority)}`);
   if (!fs.existsSync(BIN)) throw new Error(`GPU binary not found at ${BIN}; build it with gpu/build.sh or pass --bin`);
   if (!ADDRESS) log('no --address: you can contribute, but no payout can reach you');
   job = await api('/api/job');
@@ -269,6 +289,7 @@ async function main() {
   id = readJSON(ID_FILE);
   if (!id || id.server !== SERVER || id.target !== job.targetX) await register();
   else log(`worker ${id.workerId}, DP ${id.dpBits}`);
+  log(`on the pool's leaderboard as ${publicName(id.workerId)}`);
   if (id.dpBits < 14) throw new Error(`registered DP ${id.dpBits} is below the GPU minimum of 14`);
   if (queue.length) log(`resending ${queue.length} points saved last time`);
 

@@ -15,6 +15,9 @@ const NWORKERS = Number(process.argv[3] || 4);
 const PORT = 8155;
 const DATA = path.join(ROOT, 'data', 'e2e', `${PUZZLE}-${Date.now()}`);
 
+const ADDRESSES = ['BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4', 'bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0',
+  '3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy', '1QKBaU6WAeycb3DbKbLBkX7vJiaS8r42Xo'];   // valid mainnet addresses (test vectors)
+
 function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
 async function get(p) {
@@ -43,7 +46,7 @@ async function main() {
   const procs = [];
   for (let i = 0; i < NWORKERS; i++) {
     const w = spawn('node', ['worker/cli.js', '--server', `http://localhost:${PORT}`,
-      '--address', `demo-addr-${i}`, '--label', `worker-${i}`, '--intensity', '1',
+      '--address', ADDRESSES[i % ADDRESSES.length], '--label', `worker-${i}`, '--intensity', '1', '--cores', '1',
       '--data', path.join(DATA, `w${i}`)], { cwd: ROOT, env: process.env, stdio: 'pipe' });
     w.stdout.on('data', (d) => { if (/SOLVED|worker w_|resumed|spawned/.test(d)) process.stdout.write(`[w${i}] ${d}`); });
     w.stderr.on('data', (d) => process.stderr.write(`[w${i}!] ${d}`));
@@ -70,9 +73,9 @@ async function main() {
   if (!solved) { console.log('\nRESULT: FAIL (no solve in budget)'); process.exit(1); }
   const keyOk = BigInt('0x' + solved.key) === getPuzzle(PUZZLE).key;
   console.log(`\nSOLVED through HTTP API: key=${solved.key} match=${keyOk}`);
-  console.log(`payout: owner ${before.payout.owner} BTC, cracker ${before.payout.cracker.map((c) => `${c.worker}=${c.btc}`).join(' ')}, ` +
-    `pool ${before.payout.pool.map((p) => `${p.worker}=${p.btc.toFixed(3)}`).join(' ')}`);
-  console.log(`leaderboard: ${lb.workers.map((w) => `${w.label}:${w.dps}pts/${w.pct.toFixed(1)}%`).join('  ')}`);
+  console.log(`payout: ${before.payout.paidAddresses} addresses paid, ${before.payout.belowMinimum} below the minimum, ` +
+    `operator ${before.payout.operatorSats / 1e8} BTC`);
+  console.log(`leaderboard: ${lb.workers.map((w) => `${w.name}:${w.dps}pts/${w.pct.toFixed(1)}%/${w.payoutSats / 1e8}BTC`).join('  ')}`);
 
   // restart: the solve record and the work ledger must survive
   server = await startServer();

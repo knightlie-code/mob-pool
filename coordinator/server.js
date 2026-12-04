@@ -1,11 +1,24 @@
 // Coordinator HTTP server. Zero external dependencies -- Node built-ins only.
 //
 //   GET  /api/job                                       -> blinded target + walk params
-//   POST /api/register  { payoutAddress, label, device, dpBits } -> { workerId, token, dpBits }
-//   POST /api/submit    { workerId, token, dps:[{x,d,t}] }      -> { solved, dead, credited, rejected }
+//   POST /api/register  { payoutAddress, kind, dpBits }         -> { workerId, token, dpBits, name }
+//   POST /api/submit    { workerId, token, dps:[{x,d,t}] }      -> { solved, dead, credited, rejected, receipt }
 //   GET  /api/stats                                     -> live pool stats + payout preview
 //   GET  /api/leaderboard                               -> credited work per worker
 //   GET  /*                                             -> static site (web/) and /src modules
+//
+// Public ledger (coordinator/ledger.js, checked by tools/audit.js):
+//   GET  /api/ledger          rules, signed head of the point log, signing key, the payout once solved;
+//                             after the payout also the key, the blinding secret c and the txids
+//   GET  /api/ledger/credits  every contributor: public name, address fingerprint (the address itself
+//                             after the payout), DP level, points, work
+//
+// Privacy: the pool takes no name and nothing about the machine but its kind (cpu, gpu, browser).
+// Contributors appear under a name made from their random worker id (src/names.js), and payout
+// addresses stay private until the payout transaction makes them public anyway.
+//   GET  /api/ledger/log      the whole point log, once the prize is paid (Range requests work).
+//                             Not before: tame points are plain multiples of G, so anyone searching
+//                             #140 with the same jump rules could use them against the real key.
 //
 // Environment:
 //   PUZZLE=140          puzzle number from src/puzzles.js (default 40)
@@ -16,6 +29,8 @@
 //   VERIFY_FRAC=1       fraction of points re-derived from their distance (1 = all)
 //   BANK_MAX_MB=4096    herd bank size cap; the least-walked free walks go first
 //   BANK_LEASE_HOURS=12 a client unseen this long gives its walks back to the bank
+//   PAYOUT_TXIDS        once the payout transaction(s) are broadcast: their txids, comma-separated.
+//                       Releases the key, c and the point log. Known test keys release at once.
 //   DATA_DIR, PORT
 //
 // Herd bank (coordinator/bank.js), all authenticated with workerId + token:
@@ -30,6 +45,9 @@ import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { Pool } from './pool.js';
 import { DPStore } from './store.js';
+import { PRIZE_SATS, MIN_PAYOUT_SATS, SPLIT, payoutJSON, addressId } from './payout.js';
+import { publicName, KINDS } from '../src/names.js';
+import { headMessage, receiptMessage, newSigningKey, signer } from './ledger.js';
 import { Bank } from './bank.js';
 import { getPuzzle } from '../src/puzzles.js';
 import { mulGFast, toAffine, compress } from '../src/secp.js';
@@ -99,23 +117,77 @@ const VERIFY_FRAC = Number(process.env.VERIFY_FRAC ?? 1);
 
 const pool = new Pool({ pub, bits, blindBits: BLIND_BITS, dpBits: DP_BITS, minDpBits: MIN_DP_BITS,
   c: meta.c ? BigInt('0x' + meta.c) : null });
+meta.signKey ||= newSigningKey();
 Object.assign(meta, { protocol: PROTOCOL, puzzle: PUZZLE, bits, blindBits: BLIND_BITS, c: pool.c.toString(16) });
 if (meta.solved) pool.solved = meta.solved;
 store.saveJSON('pool.json', meta);
+const signing = signer(meta.signKey);
+const TARGET = pool.job().targetX;
 
-let n = 0;
-const entries = [];
-for (const e of store.entries()) { entries.push(e); n++; }
-pool.rehydrate(entries);
-pool.restoreLedger(store.loadJSON('ledger.json'));
-pool.onInsert = (xHex, d, type, worker) => store.add(xHex, d, type, worker);
-if (n) console.log(`rehydrated ${n} DPs, ${pool.ledger.size} ledger entries`);
+// The key, c and the point log stay private until the prize is paid: published early, the key
+// could be swept by anyone, and the points would help outside searchers. Test keys are public.
+const KNOWN_KEY = !!TEST_BITS || getPuzzle(PUZZLE).key != null;
+const PAYOUT_TXIDS = String(process.env.PAYOUT_TXIDS || '').split(/[\s,]+/).filter((t) => /^[0-9a-f]{64}$/i.test(t));
+const released = () => !!pool.solved && (KNOWN_KEY || PAYOUT_TXIDS.length > 0);
 
 // ---- workers (persisted, token hashes only) ----
 const workers = new Map(Object.entries(store.loadJSON('workers.json') || {}));
 for (const w of workers.values()) w.created ||= Date.now();
+// Older versions kept a name (often the computer's) and a hardware string; keep only the kind.
+const kindOf = (kind, device = '', label = '') => (KINDS[kind] ? kind
+  : /gpu/i.test(device) ? 'gpu' : /^browser-/.test(label) ? 'browser' : 'cpu');
+let scrubbed = 0;
+for (const w of workers.values()) {
+  if (!('label' in w) && !('device' in w)) continue;
+  w.kind = kindOf(w.kind, w.device, w.label);
+  delete w.label; delete w.device;
+  scrubbed++;
+}
+if (scrubbed) {
+  store.saveJSON('workers.json', Object.fromEntries(workers));
+  console.log(`removed names and machine details from ${scrubbed} worker record(s)`);
+}
 const hashTok = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 let dirty = false;
+
+// ---- the point log is the ledger ----
+const entries = store.load((id) => (workers.get(id) || {}).dpBits);
+pool.rehydrate(entries);
+pool.onCredit = (xHex, d, type, worker, dp) => store.add(xHex, d, type, worker, dp);
+if (entries.length) console.log(`rehydrated ${entries.length} points from ${pool.ledger.size} contributors; log sha256 ${store.head().sha256}`);
+
+const addressOf = (id) => (workers.get(id) || {}).payoutAddress || '';
+let payoutCache = null, payoutAt = 0;
+function currentPayout() {   // recomputed at most every 10 s, and at once after a solve
+  if (!payoutCache || Date.now() - payoutAt > 10000 || (pool.solved && !payoutCache.crackers.length)) {
+    payoutCache = pool.payout(addressOf);
+    payoutAt = Date.now();
+  }
+  return payoutCache;
+}
+
+// the payout with address fingerprints in place of addresses, for before the release
+function fingerprinted(p) {
+  const j = payoutJSON(p);
+  for (const o of j.outputs) { o.address = addressId(o.address); o.script = o.address; }
+  for (const b of j.belowMinimum) b.address = addressId(b.address);
+  for (const u of j.unpayable) u.address = '';
+  return j;
+}
+
+function signedHead() {
+  const h = { puzzle: String(PUZZLE), target: TARGET, ...store.head() };
+  return { ...h, sig: signing.sign(headMessage(h)) };
+}
+
+// what the pool has durably credited to this worker, signed: proof for the worker if the
+// published log ever says otherwise
+function receiptFor(id) {
+  const h = store.head(), t = store.tally(id);
+  const r = { puzzle: String(PUZZLE), target: TARGET, bytes: h.bytes, lines: h.lines, sha256: h.sha256, at: h.at,
+    worker: id, dps: t.dps, work: t.work.toString() };
+  return { ...r, signKey: signing.publicKey, sig: signing.sign(receiptMessage(r)) };
+}
 
 // ---- herd bank ----
 // A worker may hold walks in proportion to the speed it has proven with credited
@@ -152,7 +224,6 @@ function persist() {
     bank.save();
     if (!dirty) return;
     store.saveJSON('workers.json', Object.fromEntries(workers));
-    store.saveJSON('ledger.json', Object.fromEntries(pool.ledger));
     dirty = false;
   } catch (e) {
     if (Date.now() - lastSaveError > 600e3) {
@@ -219,16 +290,16 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req, 4096);
     const workerId = 'w_' + crypto.randomBytes(6).toString('hex');
     const token = crypto.randomBytes(16).toString('hex');
+    // any name or machine description an older client sends is not kept, only its kind
     const w = {
       id: workerId, tokenHash: hashTok(token),
-      payoutAddress: String(body.payoutAddress || '').slice(0, 96),
-      label: String(body.label || workerId).slice(0, 40),
-      device: String(body.device || 'unknown').slice(0, 40),
+      payoutAddress: String(body.payoutAddress || '').trim().slice(0, 96),
+      kind: kindOf(body.kind, String(body.device || ''), String(body.label || '')),
       dpBits: pool.clampDP(body.dpBits), spot: 0, strikes: 0, lastSeen: Date.now(), created: Date.now(),
     };
     workers.set(workerId, w);
     dirty = true;
-    return send(res, 200, { workerId, token, dpBits: w.dpBits });
+    return send(res, 200, { workerId, token, dpBits: w.dpBits, name: publicName(workerId) });
   }
 
   if (url.pathname === '/api/submit' && req.method === 'POST') {
@@ -254,7 +325,7 @@ const server = http.createServer(async (req, res) => {
     }
     return send(res, 200, {
       solved: r.solved ? { by: r.solved.byWorker, other: r.solved.otherWorker } : null,
-      dead: r.dead, credited: r.credited, rejected: r.rejected,
+      dead: r.dead, credited: r.credited, rejected: r.rejected, receipt: receiptFor(w.id),
     });
   }
 
@@ -294,20 +365,83 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === '/api/stats' && req.method === 'GET') {
     const active = [...workers.values()].filter(isActive).length;
+    const st = pool.stats();
+    if (st.solved && released()) st.solved.key = pool.solved.key;
+    const p = currentPayout();
     return send(res, 200, {
-      ...pool.stats(), puzzle: PUZZLE, activeWorkers: active, registeredWorkers: workers.size,
+      ...st, puzzle: PUZZLE, activeWorkers: active, registeredWorkers: workers.size,
       dpBits: DP_BITS, minDpBits: MIN_DP_BITS, uptimeSec: Math.round((Date.now() - pool.startedAt) / 1000),
-      payout: pool.payout(), bank: bank.stats(),
+      released: released(), payoutTxids: released() ? PAYOUT_TXIDS : [],
+      ledgerHead: (({ lines, sha256 }) => ({ lines, sha256 }))(store.head()),
+      payout: { prizeSats: Number(p.prizeSats), minSats: Number(p.minSats), crackerSats: Number(p.crackerPot),
+        poolSats: Number(p.poolPot), operatorSats: Number(p.operatorSats), paidAddresses: p.outputs.length,
+        belowMinimum: p.belowMinimum.length, unpayable: p.unpayable.length, preview: !pool.solved },
+      bank: bank.stats(),
     });
   }
 
   if (url.pathname === '/api/leaderboard' && req.method === 'GET') {
+    // each worker's part of its address's payout if the key were found now (4/14 pot only)
+    const pay = new Map();
+    const p = currentPayout();
+    for (const o of p.outputs) for (const id of o.workers) {
+      const work = BigInt((pool.ledger.get(id) || { work: 0 }).work);
+      pay.set(id, { status: 'paid', sats: o.work ? Number(o.poolSats * work / o.work) : 0 });
+    }
+    for (const b of p.belowMinimum) for (const id of b.workers) pay.set(id, { status: 'below-minimum', sats: 0 });
+    for (const u of p.unpayable) pay.set(u.worker, { status: 'no-address', sats: 0 });
     const rows = [...pool.ledger.entries()].map(([id, e]) => {
       const w = workers.get(id) || {};
-      return { id, label: w.label || id, device: w.device || '-', shares: e.work, dps: e.dps,
-        pct: pool.totalWork ? (100 * e.work / pool.totalWork) : 0, active: isActive(w) };
+      const py = pay.get(id) || { status: 'paid', sats: 0 };
+      return { id, name: publicName(id), kind: KINDS[w.kind] || '-', shares: e.work, dps: e.dps,
+        pct: pool.totalWork ? (100 * e.work / pool.totalWork) : 0, active: isActive(w),
+        payoutSats: py.sats, payStatus: py.status };
     }).sort((a, b) => b.shares - a.shares).slice(0, 200);
-    return send(res, 200, { workers: rows, totalWork: pool.totalWork, totalDPs: pool.totalDPs });
+    return send(res, 200, { workers: rows, totalWork: pool.totalWork, totalDPs: pool.totalDPs,
+      minPayoutSats: Number(MIN_PAYOUT_SATS) });
+  }
+
+  if (url.pathname === '/api/ledger' && req.method === 'GET') {
+    const open = released();
+    return send(res, 200, {
+      puzzle: PUZZLE, protocol: PROTOCOL, bits, range, blindBits: BLIND_BITS, pub, targetX: TARGET,
+      targetPub: pool.job().targetPub, signKey: signing.publicKey, head: signedHead(),
+      rules: { prizeSats: Number(PRIZE_SATS), minPayoutSats: Number(MIN_PAYOUT_SATS),
+        split: Object.fromEntries(Object.entries(SPLIT).map(([k, v]) => [k, Number(v)])),
+        fee: 'paid out of the operator share' },
+      solved: pool.stats().solved,
+      payout: pool.solved ? (open ? payoutJSON(currentPayout()) : fingerprinted(currentPayout())) : null,
+      released: open,
+      payoutTxids: open ? PAYOUT_TXIDS : [],
+      secret: open ? { c: pool.c.toString(16), key: pool.solved.key } : null,
+      log: open ? '/api/ledger/log' : null,
+    });
+  }
+
+  if (url.pathname === '/api/ledger/credits' && req.method === 'GET') {
+    const open = released();
+    const rows = [...pool.ledger.entries()].map(([id, e]) => {
+      const w = workers.get(id) || {};
+      return { id, name: publicName(id), addressId: addressId(w.payoutAddress), ...(open ? { address: w.payoutAddress || '' } : {}),
+        dpBits: w.dpBits, dps: e.dps, work: BigInt(e.work).toString() };
+    });
+    return send(res, 200, { head: signedHead(), workers: rows });
+  }
+
+  if (url.pathname === '/api/ledger/log' && req.method === 'GET') {
+    if (!released()) {
+      return send(res, 403, { error: 'the point log is published once the prize is paid; '
+        + 'before that its tame points would help anyone searching the real key' });
+    }
+    const end = store.head().bytes;   // nothing is appended after a solve
+    const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+    const from = m ? Number(m[1]) : 0, to = m && m[2] ? Math.min(Number(m[2]) + 1, end) : end;
+    if (from > to || from > end) return send(res, 416, { error: 'bad range' });
+    res.writeHead(m ? 206 : 200, { 'Content-Type': 'text/plain', 'Content-Length': to - from,
+      'Accept-Ranges': 'bytes', 'Access-Control-Allow-Origin': '*',
+      ...(m ? { 'Content-Range': `bytes ${from}-${to - 1}/${end}` } : {}) });
+    if (to === from) return res.end();
+    return fs.createReadStream(path.join(DATA_DIR, 'dps.log'), { start: from, end: to - 1 }).pipe(res);
   }
 
   // shared ES modules, so the browser worker runs the exact same engine

@@ -70,6 +70,7 @@ volatile bool gStopReq;
 volatile bool gBridgeLost; //kangaroo-pool fork: stdin closed without "stop": the bridge died
 volatile bool gSaveNow;
 bool gPoolInfo; //kangaroo-pool fork: print herd sizes and exit
+u32 gPoolDuty;  //kangaroo-pool fork: percent of the time each GPU computes (effort modes); it rests in between
 EcPoint gPntWild;
 
 #pragma pack(push, 1)
@@ -912,6 +913,18 @@ bool ParseCommandLine(int argc, char* argv[])
 			ci++;
 		}
 		else
+		if ((strcmp(argument, "-pool-duty") == 0) && (ci < argc))
+		{
+			int duty = atoi(argv[ci]);
+			ci++;
+			if ((duty < 1) || (duty > 100))
+			{
+				printf("error: -pool-duty must be between 1 and 100\r\n");
+				return false;
+			}
+			gPoolDuty = (u32)duty;
+		}
+		else
 		if ((strcmp(argument, "-state") == 0) && (ci < argc))
 		{
 			if (strlen(argv[ci]) > 900)
@@ -993,6 +1006,7 @@ int main(int argc, char* argv[])
 	gPoolDP = 0;
 	gPoolStdin = false;
 	gPoolInfo = false;
+	gPoolDuty = 100;
 	gStatePrefix[0] = 0;
 	gStateSec = 300;
 	gStopReq = false;

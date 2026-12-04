@@ -83,7 +83,7 @@ async function attempt(dir, port) {
 
   const gpuDir = path.join(dir, 'gpu');
   const bridgeArgs = ['gpu/pool-bridge.js', '--server', server, '--address', 'selftest', '--label', 'selftest-gpu',
-    '--bin', BIN, '--gpus', GPUS, '--data', gpuDir, '--state-sec', '10'];
+    '--bin', BIN, '--gpus', GPUS, '--data', gpuDir, '--state-sec', '10', '--mode', 'bigred'];
   const states = () => (fs.existsSync(gpuDir) ? fs.readdirSync(gpuDir).filter((f) => f.endsWith('.state')) : []);
   const r = { srv, job };
   let solved = false;
@@ -148,7 +148,7 @@ async function attempt(dir, port) {
     if (/STATE GPU \d+ resumed/.test(l)) r.resumed = true;
     if (/seeded|continuing \d+ walks/.test(l)) r.tookAgain = true;
   }, quiet);
-  const cpu = run('cpu', ['worker/cli.js', '--server', server, '--address', 'selftest-cpu', '--label', 'selftest-cpu',
+  const cpu = run('cpu', ['worker/cli.js', '--server', server, '--address', 'selftest-cpu', '--label', 'selftest-cpu', '--cores', '1',
     '--data', path.join(dir, 'cpu'), '--intensity', '0.5'], {}, () => {}, (l) => /worker w_|SOLVED|error/i.test(l));
   const t4 = Date.now();
   let s = {};
@@ -209,12 +209,11 @@ async function main() {
   ok('after the crash it resumes its own herd (still held by the bank)', r.resumedOwn && r.resumed && !r.tookAgain);
   const keyOk = !!r.s.solved && BigInt('0x' + r.s.solved.key) === BigInt('0x' + r.meta.testKey);
   ok('pool recovered the test key', keyOk, r.s.solved ? `${r.s.solved.key} in ${r.secs}s after resume` : `not solved in ${r.secs}s`);
-  const gpuRow = r.lb.workers.find((w) => w.label === 'selftest-gpu');
+  const gpuRow = r.lb.workers.find((w) => w.kind === 'GPU');
   ok('pool accepted GPU points', !!gpuRow && gpuRow.dps > 0, gpuRow ? `${gpuRow.dps.toLocaleString()} credited` : 'none');
   if (r.s.solved) {
-    const who = (id) => (r.lb.workers.find((w) => w.id === id) || {}).label || id;
-    const c = r.s.payout.cracker.map((x) => who(x.worker));
-    console.log(`       collision: ${c[0]} x ${c[1] || c[0]}`);
+    const who = (id) => (r.lb.workers.find((w) => w.id === id) || {}).name || id;
+    console.log(`       collision: ${who(r.s.solved.by)} x ${who(r.s.solved.other)}`);
   }
   r.srv.kill('SIGINT'); await r.srv.done;
 

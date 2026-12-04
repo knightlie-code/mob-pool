@@ -108,6 +108,7 @@ async function run({ server, job, creds, profile, intensity, checkpoint }) {
       dps: batch.map(({ x, d, t }) => ({ x, d, t })) });
     pending = pending.slice(batch.length);
     credited += r.credited || 0;
+    if (r.receipt) self.postMessage({ type: 'receipt', receipt: r.receipt });
     for (const xHex of r.dead || []) {
       const i = origin.get(xHex);
       if (i !== undefined) herd.respawn(i, cryptoRandomBig);

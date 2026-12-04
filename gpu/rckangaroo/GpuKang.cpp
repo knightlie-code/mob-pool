@@ -5,6 +5,8 @@
 
 
 #include <iostream>
+#include <chrono>
+#include <thread>
 #include "cuda_runtime.h"
 #include "cuda.h"
 
@@ -636,6 +638,7 @@ int RCGpuKang::Dbg_CheckKangs()
 
 extern u32 gTotalErrors;
 extern volatile bool gBridgeLost;
+extern u32 gPoolDuty;
 
 //executes in separate thread
 void RCGpuKang::Execute()
@@ -710,6 +713,17 @@ void RCGpuKang::Execute()
 		{
 			SaveState();
 			SaveReq = false;
+		}
+
+		if (gPoolDuty < 100) //kangaroo-pool fork: effort modes; rest in proportion to the batch just run
+		{
+			u64 rest = (GetTickCount64() - t1) * (100 - gPoolDuty) / gPoolDuty;
+			while (rest && !StopFlag) //short naps, so a stop request is still seen quickly
+			{
+				u64 nap = rest < 50 ? rest : 50;
+				std::this_thread::sleep_for(std::chrono::milliseconds(nap));
+				rest -= nap;
+			}
 		}
 
 		u64 t2 = GetTickCount64();

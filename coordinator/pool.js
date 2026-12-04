@@ -13,6 +13,7 @@
 
 import { decompress, mulGFast, jAdd, neg, toAffine, compress, mod, N } from '../src/secp.js';
 import { makeContext, isDP, parseD, pointOf, solveCollision, keyFromSolve, xKey, X128, TAME, WILD, PROTOCOL } from '../src/rck.js';
+import { computePayout } from './payout.js';
 
 export class Pool {
   constructor({ pub, bits, blindBits, c = null, dpBits, minDpBits }) {
@@ -34,7 +35,7 @@ export class Pool {
     this.totalWork = 0;                           // jumps, as a float
     this.totalDPs = 0;
     this.solved = null;                           // { key, byWorker, otherWorker, at }
-    this.onInsert = null;                         // persistence hook (xHex, d, type, worker)
+    this.onCredit = null;                         // persistence hook (xHex, d, type, worker, dp), every credited point
     this.startedAt = Date.now();
   }
 
@@ -62,16 +63,12 @@ export class Pool {
     return Math.max(this.minDpBits, Math.min(this.dpBits, n));
   }
 
-  // Rebuild the store from disk at boot. The ledger is restored separately.
+  // Rebuild the store and the ledger from the log at boot: every line is a credited point, and
+  // the first line with a given x is the one the store keeps.
   rehydrate(entries) {
-    for (const e of entries) this.store.set(e.xHex, { d: e.d, type: e.type, worker: e.worker });
-  }
-
-  restoreLedger(obj) {
-    for (const [w, v] of Object.entries(obj || {})) {
-      this.ledger.set(w, { work: v.work, dps: v.dps });
-      this.totalWork += v.work;
-      this.totalDPs += v.dps;
+    for (const e of entries) {
+      if (!this.store.has(e.xHex)) this.store.set(e.xHex, { d: e.d, type: e.type, worker: e.worker });
+      if (e.dp !== undefined) this._credit(e.worker, 2 ** e.dp);
     }
   }
 
@@ -115,7 +112,7 @@ export class Pool {
       const prior = this.store.get(xHex);
       if (!prior) {
         this.store.set(xHex, { d: dp.d, type: dp.type, worker: worker.id });
-        if (this.onInsert) this.onInsert(xHex, dp.d, dp.type, worker.id);
+        if (this.onCredit) this.onCredit(xHex, dp.d, dp.type, worker.id, worker.dpBits);
         this._credit(worker.id, unit);
         out.credited++;
         continue;
@@ -125,6 +122,7 @@ export class Pool {
         out.dead.push(xHex);
         continue;
       }
+      if (this.onCredit) this.onCredit(xHex, dp.d, dp.type, worker.id, worker.dpBits);
       this._credit(worker.id, unit);
       out.credited++;
       if (prior.type === TAME && dp.type === TAME) { out.dead.push(xHex); continue; }
@@ -157,21 +155,12 @@ export class Pool {
     this.totalDPs += 1;
   }
 
-  // ---- payout: 8 BTC cracker / 2 BTC owner / 4 BTC pool by work ----
-  // "cracker" = the workers whose two DPs collided, splitting the 8 evenly.
-  payout(totalBTC = 14, ownerBTC = 2, crackerBTC = 8) {
-    const poolBTC = totalBTC - ownerBTC - crackerBTC;
-    const result = { owner: ownerBTC, crackerEach: 0, cracker: [], pool: [] };
-    if (this.solved) {
-      const a = this.solved.byWorker, b = this.solved.otherWorker;
-      const uniq = a === b ? [a] : [a, b];
-      result.crackerEach = crackerBTC / uniq.length;
-      result.cracker = uniq.map((w) => ({ worker: w, btc: result.crackerEach }));
-    }
-    const total = this.totalWork || 1;
-    for (const [worker, e] of this.ledger) result.pool.push({ worker, work: e.work, btc: poolBTC * e.work / total });
-    result.pool.sort((x, y) => y.work - x.work);
-    return result;
+  // The payout by coordinator/payout.js: before a solve, a preview of the 4/14 split.
+  // A worker's work is a sum of 2^dp at one fixed dp, so it is an exact integer.
+  payout(addressOf, opts = {}) {
+    const workers = [...this.ledger].map(([id, e]) => ({ id, address: addressOf(id), work: BigInt(e.work) }));
+    const crackers = this.solved ? [this.solved.byWorker, this.solved.otherWorker] : [];
+    return computePayout({ workers, crackers, ...opts });
   }
 
   stats() {
@@ -184,7 +173,8 @@ export class Pool {
       totalWork: this.totalWork,
       expectedWork: this.expectedWork,
       workers: this.ledger.size,
-      solved: this.solved ? { key: this.solved.key } : null,
+      // never the key: the server shows it only once the prize has been paid out
+      solved: this.solved ? { at: this.solved.at, by: this.solved.byWorker, other: this.solved.otherWorker } : null,
     };
   }
 }

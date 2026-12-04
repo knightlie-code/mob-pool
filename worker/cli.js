@@ -1,114 +1,258 @@
 // Background CPU worker. Registers once (identity is saved), pulls the blinded
-// target, walks an RCKangaroo-compatible herd, streams distinguished points, and
-// checkpoints herd + unsent points so a crash loses nothing.
+// target, walks RCKangaroo-compatible herds on as many cores as its mode gives it,
+// streams distinguished points, and checkpoints the herds and unsent points so a
+// crash loses nothing.
 //
-// Herd bank: on start it continues walks other contributors handed back (or its
-// own), syncs its herd to the pool every 10 minutes, and hands it back on
-// Ctrl-C, so its walks keep going after it leaves. --no-bank keeps the herd
-// on this machine only.
+//   node worker/cli.js --server https://pool --address bc1q... --mode hopper --label my-pc
 //
-//   node worker/cli.js --server http://host:8140 --address bc1q... \
-//        --intensity 0.5 --label my-rig [--data dir]
+// Modes (src/modes.js):
+//   joey     a quarter of the cores, half of the time, lowest priority: you won't notice it
+//   hopper   half of the cores, full time, below-normal priority (the default)
+//   bigred   every core, full time
+// --cores N and --intensity 0.05..1 (share of each core's time) fine-tune a mode.
 //
-// --intensity 0.05..1 is a duty cycle on one core: 0.5 walks half of the time.
+// Herd bank: each core's herd continues walks other contributors handed back,
+// syncs to the pool every 10 minutes, and goes back on Ctrl-C, so its walks keep
+// going after it leaves. --no-bank keeps the herds on this machine only.
 
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { Worker, isMainThread, parentPort, workerData } from 'worker_threads';
 import { makeContext, Herd, cryptoRandomBig, dHex, xKey, PROTOCOL, TAME, WILD } from '../src/rck.js';
 import { bankTake, bankSync, bankCheck } from '../src/bank-client.js';
+import { MODES, modeKey, priorityWords } from '../src/modes.js';
+import { publicName } from '../src/names.js';
 
-const argv = parseArgs(process.argv.slice(2));
-const SERVER = (argv.server || process.env.SERVER || 'http://localhost:8140').replace(/\/$/, '');
-const ADDRESS = argv.address || process.env.ADDRESS || '';
-const INTENSITY = Math.max(0.05, Math.min(1, Number(argv.intensity ?? process.env.INTENSITY ?? 1)));
-const LABEL = argv.label || process.env.LABEL || os.hostname();
-const DATA = argv.data || process.env.DATA || path.join(os.homedir(), '.kangaroo-pool', safe(LABEL));
-const HERD_SIZE = Number(argv.herd || 192);
-const USE_BANK = !argv['no-bank'];
-const BANK_SYNC_MS = Number(argv['bank-sync-min'] || 10) * 60000;
-fs.mkdirSync(DATA, { recursive: true });
-const ID_FILE = path.join(DATA, 'worker.json');
-const HERD_FILE = path.join(DATA, 'herd.json');
+const SLOT = 200;   // ms: each core walks for SLOT * intensity, then rests for the remainder
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function api(pathname, body) {
-  const res = await fetch(SERVER + pathname, {
-    method: body ? 'POST' : 'GET',
-    headers: { 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
+if (isMainThread) main().catch((e) => { console.error('worker error:', e.message); process.exit(1); });
+else walker();
+
+// ---- one core: walks its herd and reports points; the main thread does all networking ----
+async function walker() {
+  const { snap, targetX, targetY, range, dpBits, intensity, priority } = workerData;
+  lowerPriority(priority);
+  const ctx = makeContext([BigInt('0x' + targetX), BigInt('0x' + targetY)], range);
+  const herd = Herd.restore(ctx, snap);
+  let stop = false;
+  parentPort.on('message', (m) => {
+    if (m.type === 'stop') stop = true;
+    else if (m.type === 'respawn') herd.respawn(m.i, cryptoRandomBig);
+    else if (m.type === 'snapshot') parentPort.postMessage({ type: 'snapshot', herd: herd.serialize() });
   });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) { const e = new Error(`${pathname} -> ${res.status} ${json.error || ''}`); e.status = res.status; throw e; }
-  return json;
+  while (!stop) {
+    const dps = [];
+    let jumps = 0;
+    const tEnd = Date.now() + SLOT * intensity;
+    while (Date.now() < tEnd) {
+      jumps += herd.walk(8, dpBits, (dp) => dps.push({ x: xKey(dp.x), d: dHex(dp.d), t: dp.type, i: dp.i }));
+    }
+    parentPort.postMessage({ type: 'tick', jumps, dps });
+    // yield every slice so stop, respawn and snapshot requests get through
+    await (intensity < 1 ? sleep(SLOT * (1 - intensity)) : new Promise((r) => setImmediate(r)));
+  }
+  parentPort.postMessage({ type: 'final', herd: herd.serialize() });
 }
 
-const readJSON = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
-const writeJSON = (f, o) => { fs.writeFileSync(f + '.tmp', JSON.stringify(o)); fs.renameSync(f + '.tmp', f); };
-
-async function register(job, rate) {
-  // aim for roughly one credited point a minute at this machine's speed
-  const want = Math.round(Math.log2(Math.max(2, rate * INTENSITY * 60)));
-  const reg = await api('/api/register', { payoutAddress: ADDRESS, label: LABEL,
-    device: `${(os.cpus()[0]?.model || 'cpu').slice(0, 28)}`, dpBits: want });
-  const id = { server: SERVER, target: job.targetX, workerId: reg.workerId, token: reg.token, dpBits: reg.dpBits };
-  writeJSON(ID_FILE, id);
-  return id;
+// ---- settings ----
+function config() {
+  const argv = parseArgs(process.argv.slice(2));
+  const num = (v, def) => (v === undefined || v === '' || v === true || !Number.isFinite(Number(v)) ? def : Number(v));
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const key = modeKey(argv.mode ?? process.env.MODE);
+  if (!key) {
+    console.error(`unknown mode "${argv.mode ?? process.env.MODE}": use joey, hopper or bigred`);
+    process.exit(2);
+  }
+  const mode = MODES[key];
+  const nCpu = os.availableParallelism ? os.availableParallelism() : os.cpus().length;
+  const label = argv.label || process.env.LABEL || os.hostname();
+  return {
+    server: (argv.server || process.env.SERVER || 'http://localhost:8140').replace(/\/$/, ''),
+    address: (argv.address === true ? '' : argv.address) || process.env.ADDRESS || '',
+    label,
+    data: argv.data || process.env.DATA || path.join(os.homedir(), '.kangaroo-pool', safe(label)),
+    mode,
+    nCpu,
+    cores: Math.round(clamp(num(argv.cores ?? process.env.CORES, Math.max(1, Math.round(nCpu * mode.cpuShare))), 1, nCpu)),
+    intensity: clamp(num(argv.intensity ?? process.env.INTENSITY, mode.intensity), 0.05, 1),
+    herdSize: Math.max(12, Math.round(num(argv.herd, 192))),
+    bank: !argv['no-bank'],
+    syncMs: num(argv['bank-sync-min'], 10) * 60000,
+  };
 }
 
 async function main() {
-  console.log(`worker "${LABEL}" -> ${SERVER}  intensity=${INTENSITY}  data=${DATA}`);
-  if (!ADDRESS) console.log('  (no --address given: you can still contribute, but no payout can reach you)');
+  const C = config();
+  fs.mkdirSync(C.data, { recursive: true });
+  const ID_FILE = path.join(C.data, 'worker.json');
+  const HERD_FILE = path.join(C.data, 'herd.json');
+  const RECEIPT_FILE = path.join(C.data, 'receipt.json');   // the pool's signed word on your credit: keep it
+  const api = async (pathname, body) => {
+    const res = await fetch(C.server + pathname, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) { const e = new Error(`${pathname} -> ${res.status} ${json.error || ''}`); e.status = res.status; throw e; }
+    return json;
+  };
+
+  const speed = C.intensity >= 1 ? 'full time' : `${Math.round(C.intensity * 100)}% of the time`;
+  console.log(`worker "${C.label}" -> ${C.server}  data=${C.data}`);
+  console.log(`  mode ${C.mode.name}: ${C.cores} of ${C.nCpu} cores, ${speed}, ${priorityWords(C.mode.priority)}`);
+  if (!C.address) console.log('  (no --address given: you can still contribute, but no payout can reach you)');
+  lowerPriority(C.mode.priority);   // before any walking; on Linux the core threads inherit it
+
   const job = await api('/api/job');
   if (job.protocol !== PROTOCOL) throw new Error(`server speaks ${job.protocol}, this client ${PROTOCOL}: update the client`);
   if (job.solved) { console.log('puzzle already solved; nothing to do'); return; }
-
   const ctx = makeContext([BigInt('0x' + job.targetX), BigInt('0x' + job.targetY)], job.range);
-  const nTame = Math.ceil(HERD_SIZE / 3), nWild = HERD_SIZE - nTame;
+  const nTame = Math.ceil(C.herdSize / 3), nWild = C.herdSize - nTame;
+  const names = Array.from({ length: C.cores }, (_, i) => `c${i}`);   // one herd per core
+
   const snap = readJSON(HERD_FILE);
-  let pending = (snap && (!snap.target || snap.target === job.targetX) && snap.pending) || [];
-  let herd = snap && snap.herd ? Herd.restore(ctx, snap.herd) : null;
-  let synced = !!(herd && snap.synced);   // the bank has a copy of this herd on loan to us
-  let fresh = false;                      // herd spawned during first-run calibration
+  const same = snap && (!snap.target || snap.target === job.targetX);
+  let pending = (same && snap.pending) || [];
+  const saved = (same && snap.herds) || {};                        // herd name -> serialized herd
+  const synced = (same && snap.herds && snap.synced) || {};        // herd name -> the bank holds a copy on loan to us
+
+  const register = async (rate) => {
+    // aim for roughly one credited point a minute from the whole machine
+    const want = Math.round(Math.log2(Math.max(2, rate * 60)));
+    // nothing about you or this machine: the label only names the data folder here
+    const reg = await api('/api/register', { payoutAddress: C.address, kind: 'cpu', dpBits: want });
+    const id = { server: C.server, target: job.targetX, workerId: reg.workerId, token: reg.token, dpBits: reg.dpBits };
+    writeJSON(ID_FILE, id);
+    return id;
+  };
 
   let id = readJSON(ID_FILE);
-  if (!id || id.server !== SERVER || id.target !== job.targetX) {
-    // first run: calibrate on a fresh herd and keep it
-    if (!herd) { herd = new Herd(ctx); herd.spawn(nTame, nWild, cryptoRandomBig); synced = false; fresh = true; }
+  let spare = [];
+  if (!id || id.server !== C.server || id.target !== job.targetX) {
+    // first run: time one core, then register for the whole machine
+    const h = new Herd(ctx);
+    h.spawn(nTame, nWild, cryptoRandomBig);
     const t0 = Date.now(); let j = 0;
-    while (Date.now() - t0 < 1500) j += herd.walk(4, 256, null);  // calibration (no DPs at level 256)
-    id = await register(job, j / ((Date.now() - t0) / 1000));
+    while (Date.now() - t0 < 1500) j += h.walk(4, 256, null);   // no DPs at level 256
+    id = await register((j / ((Date.now() - t0) / 1000)) * C.cores * C.intensity);
+    spare = h.toBank();   // these walks fill whatever the bank cannot
   }
+  console.log(`  on the pool's leaderboard as ${publicName(id.workerId)} (${id.workerId})`);
   console.log(`worker ${id.workerId}, DP ${id.dpBits} bits (1 point ~ ${fmt(2 ** id.dpBits)} jumps)`);
 
   // A herd the bank lent us is only ours while the loan lasts: after a long
   // absence it went back to the pool and someone else may be walking it.
-  if (herd && synced && USE_BANK) {
-    const held = await bankCheck(SERVER, id, ['main']).catch(() => null);
-    if (held && !held.main) { console.log('the pool took this herd back while we were away; starting from the bank'); herd = null; }
+  const onLoan = Object.keys(saved).filter((n) => synced[n]);
+  if (C.bank && onLoan.length) {
+    const held = await bankCheck(C.server, id, onLoan).catch(() => null);
+    const gone = held ? onLoan.filter((n) => !held[n]) : [];
+    for (const n of gone) { delete saved[n]; synced[n] = false; }
+    if (gone.length) console.log(`the pool took ${gone.length} herd(s) back while we were away; taking walks from the bank instead`);
   }
-  // first run: the calibration herd has walked 1.5 s; walks from the bank replace
-  // it where the bank has them, and it fills the rest
-  let spare = [];
-  if (herd && fresh) { spare = herd.toBank(); herd = null; }
-  if (herd) console.log(`resumed ${herd.size} kangaroos and ${pending.length} unsent points from checkpoint`);
-  else {
-    herd = new Herd(ctx);
-    synced = false;
-    if (USE_BANK) {
-      const got = await bankTake(SERVER, id, 'main', nTame, nWild).catch(() => []);
-      if (got.length) { herd.addFromBank(got); synced = true; }
+  // Fewer cores than last time: the extra herds go back to the bank for others.
+  let returned = 0;
+  for (const n of Object.keys(saved)) {
+    if (names.includes(n)) continue;
+    const h = Herd.restore(ctx, saved[n]);
+    if (h && C.bank) {
+      try { await bankSync(C.server, id, n, h.toBank(), true); returned += h.size; } catch { /* the lease returns them later */ }
     }
-    const banked = herd.size;
-    let needT = nTame - herd.countType(TAME), needW = nWild - herd.countType(WILD);
-    const fill = spare.filter((k) => (k.type === TAME ? needT-- > 0 : needW-- > 0));
-    if (fill.length) herd.addFromBank(fill);
-    herd.spawn(Math.max(0, nTame - herd.countType(TAME)), Math.max(0, nWild - herd.countType(WILD)), cryptoRandomBig);
-    console.log(`continuing ${banked} walks from the pool's bank, ${herd.size - banked} fresh (range ${job.range})`);
+    delete saved[n]; delete synced[n];
   }
+  if (returned) console.log(`handed ${returned} walks from cores no longer in use back to the pool's bank`);
 
-  const save = (withHerd = true) => writeJSON(HERD_FILE, { target: job.targetX, herd: withHerd ? herd.serialize() : null, pending, synced });
-  // First Ctrl-C: finish the current slice, hand the walks back, exit. Second: save locally and exit now.
-  let stop = false;
+  let fromBank = 0, resumed = 0, fresh = 0;
+  const snaps = [];
+  for (const n of names) {
+    let h = saved[n] ? Herd.restore(ctx, saved[n]) : null;
+    if (h) { resumed += h.size; snaps.push(h.serialize()); continue; }
+    h = new Herd(ctx);
+    synced[n] = false;
+    if (C.bank) {
+      const got = await bankTake(C.server, id, n, nTame, nWild).catch(() => []);
+      if (got.length) { h.addFromBank(got); synced[n] = true; fromBank += got.length; }
+    }
+    let needT = nTame - h.countType(TAME), needW = nWild - h.countType(WILD);
+    const fill = [], rest = [];
+    for (const k of spare) {
+      if (k.type === TAME ? needT-- > 0 : needW-- > 0) fill.push(k); else rest.push(k);
+    }
+    spare = rest;
+    if (fill.length) h.addFromBank(fill);
+    const before = h.size - fill.length;
+    h.spawn(Math.max(0, nTame - h.countType(TAME)), Math.max(0, nWild - h.countType(WILD)), cryptoRandomBig);
+    fresh += h.size - before;
+    snaps.push(h.serialize());
+  }
+  console.log(`${C.cores} core(s) walking: ${fromBank} walks from the pool's bank, ${resumed} resumed here, ${fresh} fresh (range ${job.range})`);
+
+  // ---- start the cores ----
+  let jumps = 0, credited = 0, stop = false, solvedNow = false;
+  const origin = new Map();   // x of an unsent point -> [core, kangaroo] (to respawn merged walks)
+  const threads = snaps.map((s, i) => {
+    const w = new Worker(new URL(import.meta.url), { execArgv: [], workerData: {
+      snap: s, targetX: job.targetX, targetY: job.targetY, range: job.range,
+      dpBits: id.dpBits, intensity: C.intensity, priority: C.mode.priority } });
+    w.waiting = [];
+    w.on('message', (m) => {
+      if (m.type === 'tick') {
+        jumps += m.jumps;
+        for (const p of m.dps) { pending.push({ x: p.x, d: p.d, t: p.t }); origin.set(p.x, [i, p.i]); }
+      } else if (m.type === 'snapshot') { snaps[i] = m.herd; w.waiting.shift()?.(); }
+      else if (m.type === 'final') { snaps[i] = m.herd; w.done?.(); }
+    });
+    w.on('error', (e) => { console.error(`core ${i} failed: ${e.message}`); stop = true; });
+    return w;
+  });
+  // fresh copies of every herd (a core that does not answer in 5 s keeps its last one)
+  const refresh = () => Promise.all(threads.map((w) => new Promise((r) => {
+    const t = setTimeout(r, 5000);
+    w.waiting.push(() => { clearTimeout(t); r(); });
+    w.postMessage({ type: 'snapshot' });
+  })));
+
+  const released = new Set();   // herds handed back during shutdown: never keep those locally
+  const save = () => {
+    const keep = names.filter((n) => !released.has(n));
+    writeJSON(HERD_FILE, { v: 2, target: job.targetX, pending,
+      herds: Object.fromEntries(keep.map((n) => [n, snaps[names.indexOf(n)]])),
+      synced: Object.fromEntries(keep.map((n) => [n, !!synced[n]])) });
+  };
+  const syncAll = async (release) => {
+    let kept = 0, failed = 0, err = '';
+    for (let i = 0; i < names.length; i++) {
+      const h = Herd.restore(ctx, snaps[i]);
+      try {
+        const r = await bankSync(C.server, id, names[i], h.toBank(), release);
+        kept += r.kept || 0;
+        // only a herd the bank actually kept is on loan (a new worker's allowance may not cover them all)
+        synced[names[i]] = !release && (r.kept || 0) > 0;
+        if (release) released.add(names[i]);
+      } catch (e) { failed++; err = e.message; }
+    }
+    return { kept, failed, err };
+  };
+  let lastReceipt = -1;
+  const submit = async () => {
+    const batch = pending.slice(0, 5000);
+    const r = await api('/api/submit', { workerId: id.workerId, token: id.token, dps: batch });
+    pending = pending.slice(batch.length);   // points that arrived meanwhile stay queued
+    credited += r.credited || 0;
+    if (r.receipt && r.receipt.bytes !== lastReceipt) { lastReceipt = r.receipt.bytes; writeJSON(RECEIPT_FILE, r.receipt); }
+    for (const xHex of r.dead || []) {
+      const o = origin.get(xHex);
+      if (o) threads[o[0]].postMessage({ type: 'respawn', i: o[1] });
+    }
+    for (const p of batch) origin.delete(p.x);
+    return r;
+  };
+
+  // First Ctrl-C: the cores finish their slice, walks go back to the pool, exit.
+  // Second: save everything here and exit at once.
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => {
     if (stop) {
       try { save(); } catch { /* exiting anyway */ }
@@ -118,92 +262,77 @@ async function main() {
     stop = true;
     console.log('\nstopping: handing your walks back to the pool (Ctrl-C again to quit at once)');
   });
-  const sync = async (release) => {
-    const r = await bankSync(SERVER, id, 'main', herd.toBank(), release);
-    synced = !release;
-    return r;
-  };
 
-  let credited = 0, jumps = 0, lastSave = Date.now(), lastLog = Date.now(), lastSend = Date.now(), lastSync = Date.now();
   const t0 = Date.now();
-  const slot = 200; // ms duty-cycle period
-  const origin = new Map(); // x of an unsent point -> kangaroo index (to respawn merged walks)
-
+  let lastSave = t0, lastLog = t0, lastSend = t0, lastSync = t0;
   while (!stop) {
-    const tEnd = Date.now() + slot * INTENSITY;
-    while (Date.now() < tEnd) {
-      jumps += herd.walk(8, id.dpBits, (dp) => {
-        const x = xKey(dp.x);
-        pending.push({ x, d: dHex(dp.d), t: dp.type });
-        origin.set(x, dp.i);
-      });
-    }
-    // Yield every slice, even at full intensity: Ctrl-C is only seen when the loop lets go,
-    // and at the pool's DP level a CPU may go a minute or more without a point to send.
-    if (INTENSITY < 1) await sleep(slot * (1 - INTENSITY));
-    else await new Promise((r) => setImmediate(r));
-
+    await sleep(250);
     if (pending.length && (Date.now() - lastSend > 3000 || pending.length >= 500)) {
       lastSend = Date.now();
       try {
-        const r = await api('/api/submit', { workerId: id.workerId, token: id.token, dps: pending.slice(0, 5000) });
-        pending = pending.slice(5000);
-        credited += r.credited || 0;
-        for (const xHex of r.dead || []) {
-          const i = origin.get(xHex);
-          if (i !== undefined) herd.respawn(i, cryptoRandomBig);
-        }
-        if (!pending.length) origin.clear();
-        if (r.solved) { console.log(`\n*** POOL SOLVED (${r.solved.by} x ${r.solved.other}) ***`); break; }
+        const r = await submit();
+        if (r.solved) { console.log(`\n*** POOL SOLVED (${r.solved.by} x ${r.solved.other}) ***`); solvedNow = true; break; }
       } catch (e) {
-        if (e.status === 401) { console.log('server does not know this worker; registering again'); id = await register(job, jumps / ((Date.now() - t0) / 1000)); }
+        if (e.status === 401) { console.log('server does not know this worker; registering again'); id = await register(jumps / ((Date.now() - t0) / 1000)); }
         else if (e.status === 422 || e.status === 403) throw e;
         else console.log(`submit failed (${e.message}${e.cause ? ': ' + e.cause.code + ' ' + e.cause.message : ''}); keeping ${pending.length} points for retry`);
       }
     }
-    if (Date.now() - lastSave > 30000) { save(); lastSave = Date.now(); }
-    if (USE_BANK && Date.now() - lastSync > BANK_SYNC_MS) {
+    if (stop) break;
+    if (Date.now() - lastSave > 30000) { await refresh(); save(); lastSave = Date.now(); }
+    if (C.bank && Date.now() - lastSync > C.syncMs) {
       lastSync = Date.now();
-      await sync(false).catch((e) => console.log(`bank sync failed (${e.message}); will retry`));
+      await refresh();
+      const r = await syncAll(false);
+      if (r.failed) console.log(`bank sync failed for ${r.failed} herd(s) (${r.err}); will retry`);
       save();
     }
     if (Date.now() - lastLog > 10000) {
       const rate = jumps / ((Date.now() - t0) / 1000);
-      console.log(`  ${fmt(rate)} jumps/s  credited ${credited} points (${fmt(credited * 2 ** id.dpBits)} jumps)  unsent ${pending.length}`);
+      console.log(`  ${fmt(rate)} jumps/s on ${C.cores} core(s)  credited ${credited} points (${fmt(credited * 2 ** id.dpBits)} jumps)  unsent ${pending.length}`);
       lastLog = Date.now();
     }
   }
-  if (pending.length) {
-    try {
-      const r = await api('/api/submit', { workerId: id.workerId, token: id.token, dps: pending.slice(0, 5000) });
-      pending = pending.slice(5000);
-      credited += r.credited || 0;
-    } catch { /* kept in the checkpoint, sent next start */ }
+
+  // ---- shutdown: stop the cores, send the last points, hand the walks back ----
+  await Promise.all(threads.map((w) => new Promise((r) => {
+    const t = setTimeout(r, 5000);
+    w.done = () => { clearTimeout(t); r(); };
+    w.postMessage({ type: 'stop' });
+  })));
+  await Promise.all(threads.map((w) => w.terminate()));
+  if (pending.length && !solvedNow) {
+    try { const r = await submit(); solvedNow = !!r.solved; } catch { /* kept in the checkpoint, sent next start */ }
   }
-  let solved = false;
-  try { solved = (await api('/api/job')).solved; } catch { /* offline */ }
-  if (USE_BANK && !solved) {
-    try {
-      const r = await sync(true);
-      save(false);
+  let solved = solvedNow;
+  if (!solved) try { solved = (await api('/api/job')).solved; } catch { /* offline */ }
+  if (C.bank && !solved) {
+    const r = await syncAll(true);
+    save();
+    if (!r.failed) {
       console.log(`handed ${r.kept} walks back to the pool's bank; ${pending.length} unsent points saved to ${HERD_FILE}; bye`);
       return;
-    } catch (e) { console.log(`could not hand the herd back (${e.message}); keeping it here`); }
+    }
+    console.log(`could not hand ${r.failed} herd(s) back (${r.err}); keeping them here`);
   }
   save();
   console.log(`checkpoint saved to ${HERD_FILE}; bye`);
 }
 
+// Only ever lowers priority: raising it needs admin rights, and normal is the most we use.
+function lowerPriority(p) {
+  try { if (p > os.getPriority()) os.setPriority(p); } catch { /* not allowed here: run at normal priority */ }
+}
+
+function readJSON(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } }
+function writeJSON(f, o) { fs.writeFileSync(f + '.tmp', JSON.stringify(o)); fs.renameSync(f + '.tmp', f); }
 function fmt(n) {
   for (const [u, v] of [['E', 1e18], ['P', 1e15], ['T', 1e12], ['G', 1e9], ['M', 1e6], ['K', 1e3]]) if (n >= v) return (n / v).toFixed(2) + u;
   return String(Math.round(n));
 }
 function safe(s) { return String(s).replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 40); }
-function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 function parseArgs(a) {
   const o = {};
   for (let i = 0; i < a.length; i++) if (a[i].startsWith('--')) o[a[i].slice(2)] = a[i + 1] === undefined || a[i + 1].startsWith('--') ? true : a[++i];
   return o;
 }
-
-main().catch((e) => { console.error('worker error:', e.message); process.exit(1); });
